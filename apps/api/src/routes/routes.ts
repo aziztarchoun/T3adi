@@ -13,7 +13,9 @@ router.get("/risk", async (req, res, next) => {
   try {
     return res.json(await calculateRouteRisk(parsed.data));
   } catch (error) {
-    return next(error);
+    console.error(error);
+    void next;
+    return res.status(502).json({ error: "Unable to calculate route" });
   }
 });
 

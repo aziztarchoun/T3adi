@@ -62,7 +62,6 @@ body {
 }
 
 .brand-header {
-  backdrop-filter: blur(14px);
 }
 
 .brand-header img {
@@ -128,8 +127,39 @@ body {
   background: linear-gradient(135deg, var(--color-ink), #174b65) !important;
 }
 
+.map-top-stack {
+  position: absolute;
+  top: calc(4.25rem + 0.75rem);
+  left: 50%;
+  z-index: 1400;
+  display: flex;
+  width: min(28rem, calc(100% - 1.5rem));
+  flex-direction: column;
+  gap: 0.5rem;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.map-top-stack > * {
+  pointer-events: auto;
+}
+
+@media (min-width: 768px) {
+  .map-top-stack {
+    top: calc(5rem + 0.75rem);
+  }
+}
+
+.map-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
 .search-shell {
-  isolation: isolate;
+  position: relative;
+  z-index: 5;
   align-items: stretch;
 }
 
@@ -147,16 +177,13 @@ body {
   background: linear-gradient(135deg, var(--color-ink), #174b65) !important;
 }
 
-.filter-bar {
-  align-items: stretch;
-}
+
 
 .route-planner-trigger {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
   background: var(--surface-glass) !important;
-  backdrop-filter: blur(14px);
 }
 
 .route-planner-trigger-icon {
@@ -173,8 +200,17 @@ body {
 
 .route-planner-panel {
   border: 1px solid rgb(15 40 60 / 10%);
-  backdrop-filter: blur(16px);
   width: 100%;
+}
+
+.route-planner-shell {
+  min-width: 0;
+  margin-inline-start: auto;
+}
+
+.route-result-panel {
+  max-height: min(60vh, 34rem);
+  overflow-y: auto;
 }
 
 .route-planner-panel label {
@@ -190,10 +226,9 @@ body {
   padding: 0.45rem 0.55rem;
   border: 1px solid rgb(255 255 255 / 70%);
   border-radius: 0.75rem;
-  background: rgb(248 248 246 / 90%);
+  background: #f8f8f6;
   box-shadow: 0 10px 28px rgb(15 40 60 / 16%);
   color: var(--color-ink);
-  backdrop-filter: blur(14px);
 }
 
 .map-legend-title {
@@ -274,9 +309,11 @@ body {
 }
 
 .search-suggestions {
+  z-index: 30;
   animation: search-suggestions-in 160ms ease-out;
   background: white !important;
   color: var(--color-ink) !important;
+  overscroll-behavior: contain;
 }
 
 .app-shell .search-suggestions .search-suggestion-item {
@@ -291,29 +328,6 @@ body {
   -webkit-text-fill-color: #0f283c;
 }
 
-.app-shell .search-suggestion-route {
-  display: grid;
-  width: 2.25rem;
-  height: 2.25rem;
-  place-items: center;
-  border-radius: 0.75rem;
-  color: #ffffff !important;
-  background: #03ab82 !important;
-  -webkit-text-fill-color: #ffffff;
-}
-
-.app-shell .search-suggestion-route svg {
-  width: 1.1rem;
-  height: 1.1rem;
-}
-
-.app-shell .search-suggestion-route:hover,
-.app-shell .search-suggestion-route:focus-visible {
-  color: #ffffff !important;
-  background: #087f68 !important;
-  -webkit-text-fill-color: #ffffff;
-}
-
 .app-shell .search-suggestions .search-suggestion-item:hover,
 .app-shell .search-suggestions .search-suggestion-item:focus-visible,
 .app-shell .search-suggestions .search-suggestion-item[aria-selected="true"],
@@ -324,14 +338,10 @@ body {
 }
 
 .filter-bar {
-  pointer-events: none;
+  position: relative;
   display: flex;
+  align-items: flex-start;
   justify-content: flex-start;
-}
-
-.filter-toggle,
-.filter-popover {
-  pointer-events: auto;
 }
 
 .filter-toggle {
@@ -342,10 +352,9 @@ body {
   place-items: center;
   border: 1px solid rgb(255 255 255 / 75%);
   border-radius: 999px;
-  background: var(--surface-glass);
+  background: #f8f8f6;
   color: var(--color-ink);
   box-shadow: var(--shadow-soft);
-  backdrop-filter: blur(14px);
   transition:
     transform 160ms ease,
     background-color 160ms ease;
@@ -387,9 +396,8 @@ body {
   padding: 0.65rem;
   border: 1px solid rgb(255 255 255 / 75%);
   border-radius: 1.25rem;
-  background: var(--surface-glass);
+  background: #f8f8f6;
   box-shadow: var(--shadow-soft);
-  backdrop-filter: blur(16px);
 }
 
 .filter-control {
@@ -399,9 +407,8 @@ body {
   padding: 0.35rem 0.6rem;
   border: 1px solid rgb(255 255 255 / 70%);
   border-radius: 0.9rem;
-  background: rgb(248 248 246 / 88%);
+  background: #f8f8f6;
   box-shadow: 0 8px 22px rgb(15 40 60 / 12%);
-  backdrop-filter: blur(12px);
 }
 
 .filter-control select {
@@ -575,12 +582,27 @@ body {
   }
 }
 
-.leaflet-container {
+.map-stage {
+  position: relative;
+  z-index: 0;
+}
+
+.maplibre-map {
   height: 100%;
   width: 100%;
-  background: #dbe7e8;
-  touch-action: none;
-  overscroll-behavior: contain;
+  background: #f7f2e4;
+  font-family: "Inter", sans-serif;
+}
+
+.t3adi-user-dot {
+  width: 18px;
+  height: 18px;
+  border: 3px solid #ffffff;
+  border-radius: 999px;
+  background: #2563eb;
+  box-shadow:
+    0 0 0 6px rgb(37 99 235 / 18%),
+    0 2px 8px rgb(15 40 60 / 30%);
 }
 
 .t3adi-pin-wrapper {
@@ -590,13 +612,13 @@ body {
 
 .t3adi-pin {
   display: grid;
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   place-items: center;
   border-radius: 50% 50% 50% 0;
   background: var(--pin-color);
   border: 2px solid rgb(255 255 255 / 96%);
-  box-shadow: 0 2px 8px rgb(15 40 60 / 25%);
+  box-shadow: 0 3px 10px rgb(15 40 60 / 28%);
   transform: rotate(-45deg);
   transition:
     transform 160ms ease,
@@ -604,16 +626,75 @@ body {
 }
 
 .t3adi-pin-core {
-  width: 4px;
-  height: 4px;
+  width: 6px;
+  height: 6px;
   border-radius: 999px;
   background: rgb(255 255 255 / 90%);
   transform: rotate(45deg);
 }
 
-.leaflet-marker-icon:hover .t3adi-pin {
+.t3adi-pin-glyph {
+  font-size: 11px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  transform: rotate(45deg);
+  user-select: none;
+}
+
+.t3adi-pin-wrapper:hover .t3adi-pin {
   filter: brightness(1.08);
   transform: rotate(-45deg) scale(1.12);
+}
+
+.t3adi-cluster {
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 2px solid rgb(255 255 255 / 96%);
+  background: var(--color-ink);
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgb(15 40 60 / 28%);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  transition: transform 160ms ease;
+}
+
+.t3adi-cluster-sm {
+  width: 30px;
+  height: 30px;
+}
+
+.t3adi-cluster-md {
+  width: 38px;
+  height: 38px;
+  font-size: 13px;
+}
+
+.t3adi-cluster-lg {
+  width: 46px;
+  height: 46px;
+  font-size: 14px;
+}
+
+.t3adi-cluster:hover {
+  transform: scale(1.08);
+}
+
+.t3adi-route-endpoint {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 2px solid #ffffff;
+  border-radius: 999px;
+  background: var(--endpoint-color);
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgb(15 40 60 / 30%);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
 }
 
 .map-control-panel {
@@ -638,7 +719,6 @@ body {
   font-size: 1.5rem;
   font-weight: 700;
   line-height: 1;
-  backdrop-filter: blur(12px);
   transition:
     transform 160ms ease,
     background-color 160ms ease,
@@ -647,8 +727,7 @@ body {
 
 .map-control-button {
   border-radius: 1rem;
-  background: var(--surface-glass);
-  backdrop-filter: blur(14px);
+  background: #f8f8f6;
 }
 
 .map-control-button:hover:not(:disabled) {
@@ -726,22 +805,6 @@ body {
     height: 4rem;
   }
 
-  .search-shell {
-    top: 4.7rem !important;
-  }
-
-  .filter-bar {
-    top: 8.55rem !important;
-  }
-
-  .route-planner-shell {
-    top: 8.55rem !important;
-  }
-
-  .route-planner-shell.route-planner-open {
-    z-index: 1250;
-  }
-
   .map-control-panel {
     top: 12.25rem;
   }
@@ -765,18 +828,12 @@ body {
 
   @media (max-width: 420px) {
     .search-shell {
-      width: calc(100% - 1rem) !important;
       gap: 0.35rem;
     }
 
     .search-shell button {
       padding-inline: 0.7rem !important;
       font-size: 0.75rem !important;
-    }
-
-    .filter-bar {
-      width: calc(100% - 1rem) !important;
-      gap: 0.35rem;
     }
 
     .filter-actions {

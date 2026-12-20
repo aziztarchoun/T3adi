@@ -23,6 +23,46 @@ const FRESHNESS_WINDOWS_HOURS: Record<
   other: { fresh: 6, expires: 24 },
 };
 
+const SEVERITY_WEIGHT: Record<ReportDto["severity"], number> = {
+  safe: 0.4,
+  caution: 0.6,
+  dangerous: 0.8,
+  blocked: 1.0,
+};
+
+// SQL version of the expiry windows above, so expired reports are excluded
+// before LIMIT is applied instead of after.
+const NOT_EXPIRED_SQL = `COALESCE(r.last_confirmed_at, r.created_at) > now() - CASE r.type
+  WHEN 'flooding' THEN interval '8 hours'
+  WHEN 'pothole' THEN interval '90 days'
+  WHEN 'blocked' THEN interval '6 hours'
+  WHEN 'accident_obstacle' THEN interval '6 hours'
+  ELSE interval '24 hours'
+END`;
+
+export function calculateConfidence(
+  type: ReportType,
+  severity: ReportDto["severity"],
+  lastConfirmedAt: Date | null,
+  createdAt: Date,
+  confirmationCount: number,
+  disputeCount: number,
+  now = Date.now(),
+): number {
+  const freshness = getReportFreshness(
+    type,
+    lastConfirmedAt,
+    createdAt,
+    now,
+  );
+  if (freshness.recencyFactor <= 0) return 0;
+  const netWeightedVotes = confirmationCount - disputeCount;
+  const trustFactor = Math.min(1, Math.max(0, 0.6 + 0.2 * netWeightedVotes));
+  return Math.round(
+    SEVERITY_WEIGHT[severity] * freshness.recencyFactor * trustFactor * 100,
+  );
+}
+
 export interface ReportBounds {
   south: number;
   west: number;
@@ -92,7 +132,6 @@ function freshnessSummary(
 function toReportDto(row: ReportRow): ReportDto {
   const confirmationCount = Number(row.confirmation_count);
   const disputeCount = Number(row.dispute_count);
-  const totalVotes = confirmationCount + disputeCount;
   const freshness = getReportFreshness(
     row.type,
     row.last_confirmed_at,
@@ -114,11 +153,14 @@ function toReportDto(row: ReportRow): ReportDto {
     lastConfirmedAt: row.last_confirmed_at?.toISOString() ?? null,
     confirmationCount,
     disputeCount,
-    confidence: totalVotes
-      ? Math.round(
-          (confirmationCount / totalVotes) * 100 * freshness.recencyFactor,
-        )
-      : 0,
+    confidence: calculateConfidence(
+      row.type,
+      row.severity,
+      row.last_confirmed_at,
+      row.created_at,
+      confirmationCount,
+      disputeCount,
+    ),
     freshnessSummary: freshnessSummary(
       row.type,
       row.last_confirmed_at,
@@ -160,7 +202,7 @@ export async function listReports(
   bounds?: ReportBounds,
   filters: ReportFilters & { limit?: number } = {},
 ): Promise<ReportDto[]> {
-  const conditions = ["r.status <> 'hidden'"];
+  const conditions = ["r.status <> 'hidden'", NOT_EXPIRED_SQL];
   const values: Array<number | string> = [];
   if (bounds) {
     const start = values.length + 1;
@@ -185,9 +227,7 @@ export async function listReports(
      LIMIT $${values.length + 1}`,
     [...values, filters.limit ?? 100],
   );
-  return result.rows
-    .map(toReportDto)
-    .filter((report) => report.status !== "expired");
+  return result.rows.map(toReportDto);
 }
 
 export async function createReport(
@@ -291,11 +331,11 @@ export async function castVote(
   try {
     await client.query("BEGIN");
     const deviceId = await ensureDevice(client, deviceToken);
-    const reportExists = await client.query(
-      "SELECT 1 FROM reports WHERE id = $1",
+    const reportRow = await client.query<{ reporter_device_id: string }>(
+      "SELECT reporter_device_id FROM reports WHERE id = $1",
       [reportId],
     );
-    if (!reportExists.rowCount) {
+    if (!reportRow.rows[0]) {
       await client.query("ROLLBACK");
       return null;
     }
@@ -318,10 +358,23 @@ export async function castVote(
         [reportId],
       );
     } else if (input.vote === "resolved") {
-      await client.query(
-        "UPDATE reports SET status = 'resolved', resolved_at = now() WHERE id = $1",
-        [reportId],
-      );
+      // The original reporter can clear the report alone; anyone else
+      // needs two resolved votes (see docs/PROJECT_PLAN.md Phase 6).
+      const isReporter = reportRow.rows[0].reporter_device_id === deviceId;
+      let shouldResolve = isReporter;
+      if (!shouldResolve) {
+        const resolvedVotes = await client.query<{ count: string }>(
+          "SELECT COUNT(*) AS count FROM confirmations WHERE report_id = $1 AND vote = 'resolved'",
+          [reportId],
+        );
+        shouldResolve = Number(resolvedVotes.rows[0]?.count ?? 0) >= 2;
+      }
+      if (shouldResolve) {
+        await client.query(
+          "UPDATE reports SET status = 'resolved', resolved_at = now() WHERE id = $1 AND status = 'active'",
+          [reportId],
+        );
+      }
     }
 
     const updated = await client.query<ReportRow>(

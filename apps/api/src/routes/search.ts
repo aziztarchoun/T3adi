@@ -6,15 +6,29 @@ const cache = new Map<string, { expiresAt: number; results: SearchResult[] }>();
 const CACHE_TTL_MS = 2 * 60 * 1000;
 const CACHE_MAX_ENTRIES = 100;
 const SEARCH_TIMEOUT_MS = 8_000;
+// Tunisia bounding box: minLon, minLat, maxLon, maxLat
+const TUNISIA_BBOX = [7.5, 30.0, 11.6, 37.6] as const;
 
-const providerResultSchema = z.array(
-  z.object({
-    place_id: z.union([z.number(), z.string()]),
-    display_name: z.string().min(1),
-    lat: z.string(),
-    lon: z.string(),
-  }),
-);
+const photonResponseSchema = z.object({
+  features: z.array(
+    z.object({
+      geometry: z.object({
+        coordinates: z.tuple([z.number(), z.number()]),
+      }),
+      properties: z.object({
+        osm_id: z.union([z.number(), z.string()]).optional(),
+        osm_type: z.string().optional(),
+        name: z.string().optional(),
+        street: z.string().optional(),
+        housenumber: z.string().optional(),
+        city: z.string().optional(),
+        state: z.string().optional(),
+        postcode: z.string().optional(),
+        countrycode: z.string().optional(),
+      }),
+    }),
+  ),
+});
 
 const searchQuerySchema = z.object({
   q: z.string().trim().min(2).max(120),
@@ -65,6 +79,24 @@ export function cleanSearchName(value: string) {
     .join(", ");
 }
 
+function buildPhotonName(properties: {
+  name?: string;
+  street?: string;
+  housenumber?: string;
+  city?: string;
+}): string {
+  const streetLine = properties.street
+    ? [properties.housenumber, properties.street].filter(Boolean).join(" ")
+    : undefined;
+  const parts: string[] = [];
+  for (const part of [properties.name, streetLine, properties.city]) {
+    if (!part) continue;
+    if (parts.includes(part)) continue;
+    parts.push(part);
+  }
+  return cleanSearchName(parts.join(", "));
+}
+
 function distanceKm(
   first: { lat: number; lng: number },
   second: { lat: number; lng: number },
@@ -98,57 +130,75 @@ router.get("/", async (req, res) => {
   if (cached) cache.delete(cacheKey);
 
   try {
+    const baseUrl = (
+      process.env.SEARCH_PROVIDER_URL ?? "https://photon.komoot.io"
+    ).replace(/\/$/, "");
     const params = new URLSearchParams({
-      format: "jsonv2",
-      limit: "10",
-      countrycodes: "tn",
-      addressdetails: "1",
-      "accept-language": lang,
       q: normalizedQuery,
+      limit: "15",
+      bbox: TUNISIA_BBOX.join(","),
     });
-
     if (lat !== undefined && lng !== undefined) {
-      params.set(
-        "viewbox",
-        `${lng - 0.45},${lat + 0.35},${lng + 0.45},${lat - 0.35}`,
-      );
+      params.set("lat", String(lat));
+      params.set("lon", String(lng));
     }
+    // Photon supports a fixed set of languages; fall back to the default
+    // index for Arabic and keep OSM names as-is.
+    if (lang === "fr" || lang === "en") params.set("lang", lang);
 
-    const response = await fetch(
-      `https://nominatim.openstreetmap.org/search?${params.toString()}`,
-      {
-        headers: {
-          Accept: "application/json",
-          "User-Agent": "t3adi-search/0.1",
-        },
-        signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
+    const response = await fetch(`${baseUrl}/api/?${params.toString()}`, {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "t3adi-search/0.1",
       },
-    );
+      signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
+    });
 
     if (!response.ok) {
       return res.status(502).json({ error: "Search provider unavailable" });
     }
 
-    const providerResults = providerResultSchema.safeParse(
+    const providerResults = photonResponseSchema.safeParse(
       await response.json(),
     );
     if (!providerResults.success) {
       return res.status(502).json({ error: "Search provider unavailable" });
     }
     const origin = lat !== undefined && lng !== undefined ? { lat, lng } : null;
-    const results = providerResults.data
-      .map((result) => {
-        const point = { lat: Number(result.lat), lng: Number(result.lon) };
+    const seen = new Set<string>();
+    const results = providerResults.data.features
+      // Some border places fall inside the box but outside Tunisia.
+      .filter((feature) => {
+        const country = feature.properties.countrycode;
+        return !country || country.toUpperCase() === "TN";
+      })
+      .map((feature, index) => {
+        const [resultLng, resultLat] = feature.geometry.coordinates;
+        const properties = feature.properties;
+        const point = { lat: resultLat, lng: resultLng };
+        const label = buildPhotonName(properties);
         return {
-          placeId: String(result.place_id),
-          name: cleanSearchName(result.display_name),
+          placeId:
+            properties.osm_type && properties.osm_id !== undefined
+              ? `${properties.osm_type}${properties.osm_id}`
+              : `${resultLat.toFixed(5)}:${resultLng.toFixed(5)}:${index}`,
+          name: label || `${resultLat.toFixed(4)}, ${resultLng.toFixed(4)}`,
           ...point,
           distanceKm: origin ? distanceKm(point, origin) : null,
         };
       })
       .filter(
-        (result) => Number.isFinite(result.lat) && Number.isFinite(result.lng),
+        (result) =>
+          result.name.length > 0 &&
+          Number.isFinite(result.lat) &&
+          Number.isFinite(result.lng),
       )
+      .filter((result) => {
+        const key = `${result.name.toLowerCase()}|${result.lat.toFixed(4)}|${result.lng.toFixed(4)}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
       .sort((first, second) =>
         first.distanceKm !== null && second.distanceKm !== null
           ? first.distanceKm - second.distanceKm

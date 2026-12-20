@@ -47,7 +47,7 @@ export default function MapHeader({
 
   return (
     <header
-      dir="ltr"
+      dir={language === "ar" ? "rtl" : "ltr"}
       aria-label={`${appName}. ${disclaimer}`}
       className="brand-header pointer-events-none fixed inset-x-0 top-0 z-[1200] h-[4.25rem] border-b border-[#FBB615]/30 bg-[#0F283C] shadow-[0_4px_22px_rgba(15,40,60,0.28)] md:h-20"
     >
@@ -75,7 +75,7 @@ export default function MapHeader({
           </div>
         </div>
 
-        <div className="pointer-events-auto ml-auto flex items-center gap-2.5">
+        <div className="pointer-events-auto ms-auto flex items-center gap-2.5">
           <div ref={languageMenuRef} className="relative">
             <button
               type="button"
@@ -94,7 +94,7 @@ export default function MapHeader({
               <div
                 role="menu"
                 aria-label={languageLabel}
-                className="absolute right-0 top-[calc(100%+0.5rem)] min-w-36 overflow-hidden rounded-xl border border-[#0F283C]/15 bg-[#F8F8F6] p-1 shadow-[0_12px_30px_rgba(15,40,60,0.22)]"
+                className="absolute end-0 top-[calc(100%+0.5rem)] min-w-36 overflow-hidden rounded-xl border border-[#0F283C]/15 bg-[#F8F8F6] p-1 shadow-[0_12px_30px_rgba(15,40,60,0.22)]"
               >
                 {LANGUAGES.map((option) => (
                   <button

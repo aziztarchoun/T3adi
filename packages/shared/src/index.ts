@@ -95,7 +95,7 @@ export interface RouteHazard {
   riskContribution: number;
 }
 
-export interface RouteRiskDto {
+export interface RouteOptionDto {
   geometry: Array<[number, number]>;
   distanceMeters: number;
   durationSeconds: number;
@@ -103,6 +103,10 @@ export interface RouteRiskDto {
   riskLabel: "low" | "moderate" | "high";
   hazards: RouteHazard[];
   advisory: string;
+}
+
+export interface RouteRiskDto {
+  routes: RouteOptionDto[];
 }
 
 export interface OpenFlagDto {

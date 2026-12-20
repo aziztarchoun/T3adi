@@ -101,7 +101,7 @@ function FlagCard({
               className="h-36 w-full object-cover transition group-hover:scale-105"
             />
             <div className="absolute inset-0 flex items-center justify-center bg-black/25 opacity-0 transition group-hover:opacity-100">
-              <span className="rounded-lg bg-black/70 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur">
+              <span className="rounded-lg bg-black/70 px-3 py-1.5 text-xs font-semibold text-white">
                 🔍 {copy.clickToEnlarge}
               </span>
             </div>
@@ -273,7 +273,7 @@ export default function ModerationPage({ language }: ModerationPageProps) {
   return (
     <div dir={isRtl ? "rtl" : "ltr"} className="min-h-screen bg-slate-50 pb-16">
       {/* Top bar */}
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur">
+      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 py-3 shadow-sm">
         <h1 className="text-lg font-bold text-slate-900">{copy.moderation}</h1>
         <div className="flex items-center gap-2">
           <button

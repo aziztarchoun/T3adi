@@ -4,7 +4,10 @@ import type { Server } from "node:http";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createApp } from "../index.js";
-import { getReportFreshness } from "../services/reports.js";
+import {
+  calculateConfidence,
+  getReportFreshness,
+} from "../services/reports.js";
 import { cleanSearchName } from "./search.js";
 
 const servers: Server[] = [];
@@ -67,13 +70,18 @@ async function withRoutingProvider<T>(
   url: string,
   run: () => Promise<T>,
 ): Promise<T> {
-  const previous = process.env.ROUTING_PROVIDER_URL;
+  const previousUrl = process.env.ROUTING_PROVIDER_URL;
+  const previousProvider = process.env.ROUTING_PROVIDER;
   process.env.ROUTING_PROVIDER_URL = url;
+  // The test stub speaks the OSRM shape.
+  process.env.ROUTING_PROVIDER = "osrm";
   try {
     return await run();
   } finally {
-    if (previous === undefined) delete process.env.ROUTING_PROVIDER_URL;
-    else process.env.ROUTING_PROVIDER_URL = previous;
+    if (previousUrl === undefined) delete process.env.ROUTING_PROVIDER_URL;
+    else process.env.ROUTING_PROVIDER_URL = previousUrl;
+    if (previousProvider === undefined) delete process.env.ROUTING_PROVIDER;
+    else process.env.ROUTING_PROVIDER = previousProvider;
   }
 }
 
@@ -108,6 +116,54 @@ describe("reports API", () => {
         createdAt.getTime() + 8 * 60 * 60 * 1000,
       ),
     ).toMatchObject({ expired: true, recencyFactor: 0 });
+  });
+
+  it("combines severity, recency and votes into confidence", () => {
+    const now = new Date("2026-01-01T00:00:00.000Z");
+    const freshBlocked = calculateConfidence(
+      "blocked",
+      "blocked",
+      now,
+      now,
+      1,
+      0,
+      now.getTime(),
+    );
+    expect(freshBlocked).toBe(80);
+    // A dispute lowers trust and the score.
+    expect(
+      calculateConfidence(
+        "blocked",
+        "blocked",
+        now,
+        now,
+        1,
+        1,
+        now.getTime(),
+      ),
+    ).toBe(60);
+    // Older reports decay.
+    expect(
+      calculateConfidence(
+        "flooding",
+        "dangerous",
+        now,
+        now,
+        2,
+        0,
+        now.getTime() + 4 * 60 * 60 * 1000,
+      ),
+    ).toBeLessThan(
+      calculateConfidence(
+        "flooding",
+        "dangerous",
+        now,
+        now,
+        2,
+        0,
+        now.getTime(),
+      ),
+    );
   });
 
   it("removes administrative details from search labels", () => {
@@ -543,34 +599,38 @@ describe("reports API", () => {
         ),
       );
       const body = (await risk.json()) as {
-        geometry: Array<[number, number]>;
-        distanceMeters: number;
-        durationSeconds: number;
-        riskScore: number;
-        riskLabel: string;
-        hazards: Array<{
-          report: { id: string };
+        routes: Array<{
+          geometry: Array<[number, number]>;
           distanceMeters: number;
-          riskContribution: number;
+          durationSeconds: number;
+          riskScore: number;
+          riskLabel: string;
+          hazards: Array<{
+            report: { id: string };
+            distanceMeters: number;
+            riskContribution: number;
+          }>;
+          advisory: string;
         }>;
-        advisory: string;
       };
+      const route = body.routes[0];
 
       expect(risk.status).toBe(200);
-      expect(body.geometry[0]).toEqual([36.7, 10.1]);
-      expect(body.distanceMeters).toBe(1_000);
-      expect(body.durationSeconds).toBe(300);
-      expect(body.riskScore).toBeGreaterThan(0);
-      expect(body.riskScore).toBeLessThanOrEqual(100);
+      expect(route).toBeDefined();
+      expect(route.geometry[0]).toEqual([36.7, 10.1]);
+      expect(route.distanceMeters).toBe(1_000);
+      expect(route.durationSeconds).toBe(300);
+      expect(route.riskScore).toBeGreaterThan(0);
+      expect(route.riskScore).toBeLessThanOrEqual(100);
 
-      const hazard = body.hazards.find(
+      const hazard = route.hazards.find(
         (entry) => entry.report.id === created.id,
       );
       expect(hazard).toBeDefined();
       expect(hazard?.distanceMeters).toBeLessThanOrEqual(150);
       expect(hazard?.riskContribution).toBeGreaterThan(0);
-      expect(body.advisory).toEqual(expect.any(String));
-      expect(body.advisory.length).toBeGreaterThan(0);
+      expect(route.advisory).toEqual(expect.any(String));
+      expect(route.advisory.length).toBeGreaterThan(0);
     } finally {
       await stub.close();
     }
@@ -600,18 +660,158 @@ describe("reports API", () => {
         ),
       );
       const body = (await risk.json()) as {
-        riskScore: number;
-        riskLabel: string;
-        hazards: unknown[];
-        advisory: string;
+        routes: Array<{
+          riskScore: number;
+          riskLabel: string;
+          hazards: unknown[];
+          advisory: string;
+        }>;
+      };
+      const route = body.routes[0];
+
+      expect(risk.status).toBe(200);
+      expect(route).toBeDefined();
+      expect(route.riskScore).toBe(0);
+      expect(route.riskLabel).toBe("low");
+      expect(route.hazards).toEqual([]);
+      expect(route.advisory).toEqual(expect.any(String));
+      expect(route.advisory.length).toBeGreaterThan(0);
+    } finally {
+      await stub.close();
+    }
+  });
+
+  it("recommends a slightly slower alternative with clearly lower risk", async () => {
+    const baseUrl = await startServer();
+    const stub = await startRoutingStub(200, {
+      routes: [
+        {
+          distance: 1_000,
+          duration: 300,
+          geometry: {
+            coordinates: [
+              [10.4, 33.4],
+              [10.45, 33.45],
+              [10.5, 33.5],
+            ],
+          },
+        },
+        {
+          distance: 1_200,
+          duration: 330,
+          geometry: {
+            coordinates: [
+              [10.4, 33.4],
+              [10.5, 33.4],
+              [10.5, 33.5],
+            ],
+          },
+        },
+      ],
+    });
+
+    try {
+      const createdResponse = await fetch(`${baseUrl}/api/reports`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Device-Token": "route-recommend-test",
+        },
+        body: JSON.stringify({
+          lat: 33.45,
+          lng: 10.45,
+          type: "accident_obstacle",
+          severity: "blocked",
+        }),
+      });
+      expect(createdResponse.status).toBe(201);
+
+      const risk = await withRoutingProvider(stub.url, () =>
+        fetch(
+          `${baseUrl}/api/routes/risk?originLat=33.40&originLng=10.40&destinationLat=33.50&destinationLng=10.50`,
+        ),
+      );
+      const body = (await risk.json()) as {
+        routes: Array<{
+          durationSeconds: number;
+          riskScore: number;
+        }>;
       };
 
       expect(risk.status).toBe(200);
-      expect(body.riskScore).toBe(0);
-      expect(body.riskLabel).toBe("low");
-      expect(body.hazards).toEqual([]);
-      expect(body.advisory).toEqual(expect.any(String));
-      expect(body.advisory.length).toBeGreaterThan(0);
+      expect(body.routes).toHaveLength(2);
+      expect(body.routes[0]?.durationSeconds).toBe(330);
+      expect(body.routes[0]?.riskScore).toBe(0);
+      expect(body.routes[1]?.durationSeconds).toBe(300);
+      expect(body.routes[1]?.riskScore).toBeGreaterThanOrEqual(10);
+    } finally {
+      await stub.close();
+    }
+  });
+
+  it("keeps the fastest route when the safer alternative is much slower", async () => {
+    const baseUrl = await startServer();
+    const stub = await startRoutingStub(200, {
+      routes: [
+        {
+          distance: 1_000,
+          duration: 300,
+          geometry: {
+            coordinates: [
+              [10.6, 33.6],
+              [10.65, 33.65],
+              [10.7, 33.7],
+            ],
+          },
+        },
+        {
+          distance: 1_500,
+          duration: 600,
+          geometry: {
+            coordinates: [
+              [10.6, 33.6],
+              [10.7, 33.6],
+              [10.7, 33.7],
+            ],
+          },
+        },
+      ],
+    });
+
+    try {
+      const createdResponse = await fetch(`${baseUrl}/api/reports`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Device-Token": "route-recommend-slow-test",
+        },
+        body: JSON.stringify({
+          lat: 33.65,
+          lng: 10.65,
+          type: "accident_obstacle",
+          severity: "blocked",
+        }),
+      });
+      expect(createdResponse.status).toBe(201);
+
+      const risk = await withRoutingProvider(stub.url, () =>
+        fetch(
+          `${baseUrl}/api/routes/risk?originLat=33.60&originLng=10.60&destinationLat=33.70&destinationLng=10.70`,
+        ),
+      );
+      const body = (await risk.json()) as {
+        routes: Array<{
+          durationSeconds: number;
+          riskScore: number;
+        }>;
+      };
+
+      expect(risk.status).toBe(200);
+      expect(body.routes).toHaveLength(2);
+      expect(body.routes[0]?.durationSeconds).toBe(300);
+      expect(body.routes[0]?.riskScore).toBeGreaterThanOrEqual(10);
+      expect(body.routes[1]?.durationSeconds).toBe(600);
+      expect(body.routes[1]?.riskScore).toBe(0);
     } finally {
       await stub.close();
     }
@@ -628,8 +828,10 @@ describe("reports API", () => {
         ),
       );
 
-      expect(risk.status).toBe(500);
-      expect(await risk.json()).toEqual({ error: "Internal server error" });
+      expect(risk.status).toBe(502);
+      expect(await risk.json()).toEqual({
+        error: "Unable to calculate route",
+      });
     } finally {
       await stub.close();
     }

@@ -9,6 +9,9 @@ export default defineConfig(({ mode }) => {
   return {
     base: mode === "production" ? "/T3adi/" : "/",
     envDir: "../..",
+    // maplibre-gl loads its worker from a bundled URL; pre-bundling breaks
+    // that worker resolution in dev.
+    optimizeDeps: { exclude: ["maplibre-gl"] },
     plugins: [react(), ...(useHttps ? [basicSsl()] : [])],
     server: {
       host: "0.0.0.0",
