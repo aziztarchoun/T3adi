@@ -49,12 +49,7 @@ export function calculateConfidence(
   disputeCount: number,
   now = Date.now(),
 ): number {
-  const freshness = getReportFreshness(
-    type,
-    lastConfirmedAt,
-    createdAt,
-    now,
-  );
+  const freshness = getReportFreshness(type, lastConfirmedAt, createdAt, now);
   if (freshness.recencyFactor <= 0) return 0;
   const netWeightedVotes = confirmationCount - disputeCount;
   const trustFactor = Math.min(1, Math.max(0, 0.6 + 0.2 * netWeightedVotes));

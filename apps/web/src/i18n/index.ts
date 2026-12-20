@@ -218,7 +218,8 @@ export const translations = {
     routeRecommendSaferOne: "Itinéraire plus sûr : évite 1 danger, {time}",
     routeRecommendSaferMany:
       "Itinéraire plus sûr : évite {count} dangers, {time}",
-    routeRecommendSaferGeneric: "Itinéraire plus sûr : risque plus faible, {time}",
+    routeRecommendSaferGeneric:
+      "Itinéraire plus sûr : risque plus faible, {time}",
     routeMinutesShort: "min",
     routeHoursShort: "h",
     routeKmUnit: "km",

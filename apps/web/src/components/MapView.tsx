@@ -181,7 +181,9 @@ export default memo(function MapView({
     onBoundsChange,
   };
   const reportsByIdRef = useRef(new Map<string, ReportDto>());
-  reportsByIdRef.current = new Map(reports.map((report) => [report.id, report]));
+  reportsByIdRef.current = new Map(
+    reports.map((report) => [report.id, report]),
+  );
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
   const draftMarkerRef = useRef<maplibregl.Marker | null>(null);
   const endpointMarkersRef = useRef<maplibregl.Marker[]>([]);
@@ -346,11 +348,9 @@ export default memo(function MapView({
     const map = mapRef.current;
     if (!map || !mapReady) return;
     const selectedSource = map.getSource("route-selected") as
-      | GeoJSONSource
-      | undefined;
+      GeoJSONSource | undefined;
     const altSource = map.getSource("route-alternatives") as
-      | GeoJSONSource
-      | undefined;
+      GeoJSONSource | undefined;
     if (!selectedSource || !altSource) return;
 
     const toLineFeature = (route: RouteOptionDto) => ({
@@ -499,10 +499,7 @@ export default memo(function MapView({
       });
       draftMarkerRef.current = marker;
     } else {
-      draftMarkerRef.current.setLngLat([
-        draftLocation.lng,
-        draftLocation.lat,
-      ]);
+      draftMarkerRef.current.setLngLat([draftLocation.lng, draftLocation.lat]);
     }
   }, [draftLocation, mapReady]);
 

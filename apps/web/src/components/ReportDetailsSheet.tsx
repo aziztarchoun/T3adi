@@ -1,11 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { ConfirmationVote, ReportDto } from "@road-safety-map/shared";
-import {
-  castReportVote,
-  flagReport,
-  getPhotoFullUrl,
-} from "../api/reports";
+import { castReportVote, flagReport, getPhotoFullUrl } from "../api/reports";
 import type { Language, Translation } from "../i18n";
 import BottomSheet from "./BottomSheet";
 
@@ -15,9 +11,7 @@ interface ReportDetailsSheetProps {
   copy: Translation;
   onClose: () => void;
   onUpdated: (report: ReportDto) => void;
-  onToast: (
-    message: "vote-success" | "error" | "flag-success",
-  ) => void;
+  onToast: (message: "vote-success" | "error" | "flag-success") => void;
 }
 
 function formatReportAge(

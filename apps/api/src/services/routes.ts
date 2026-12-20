@@ -65,7 +65,10 @@ function pointToSegmentDistanceMeters(
   const dy = by - ay;
   const lengthSquared = dx * dx + dy * dy;
   if (lengthSquared === 0) return Math.hypot(px - ax, py - ay);
-  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lengthSquared));
+  const t = Math.max(
+    0,
+    Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lengthSquared),
+  );
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
@@ -78,7 +81,10 @@ function nearestRouteDistance(
     const start = geometry[index];
     const end = geometry[index + 1];
     if (!start || !end) continue;
-    nearest = Math.min(nearest, pointToSegmentDistanceMeters(point, start, end));
+    nearest = Math.min(
+      nearest,
+      pointToSegmentDistanceMeters(point, start, end),
+    );
   }
   return nearest;
 }
@@ -188,7 +194,8 @@ async function fetchOrsRoutes(
       };
     })
     .filter((route): route is RawRoute => route !== null);
-  if (routes.length === 0) throw new Error("Routing provider returned no usable route");
+  if (routes.length === 0)
+    throw new Error("Routing provider returned no usable route");
   return routes;
 }
 
@@ -216,14 +223,19 @@ async function fetchOsrmRoutes(
       };
     })
     .filter((route): route is RawRoute => route !== null);
-  if (routes.length === 0) throw new Error("Routing provider returned no usable route");
+  if (routes.length === 0)
+    throw new Error("Routing provider returned no usable route");
   return routes;
 }
 
 function evaluateRoute(
   geometry: Array<[number, number]>,
   reports: ReportDto[],
-): { riskScore: number; riskLabel: RouteOptionDto["riskLabel"]; hazards: RouteHazard[] } {
+): {
+  riskScore: number;
+  riskLabel: RouteOptionDto["riskLabel"];
+  hazards: RouteHazard[];
+} {
   const hazards = reports
     .map((report) => {
       const distance = nearestRouteDistance([report.lng, report.lat], geometry);
@@ -262,9 +274,7 @@ const RECOMMENDATION_MIN_RISK_GAIN = 10;
 const RECOMMENDATION_MAX_EXTRA_TIME_RATIO = 0.15;
 const RECOMMENDATION_MAX_EXTRA_TIME_SECONDS = 60;
 
-export function pickRecommendedRouteIndex(
-  routes: RouteOptionDto[],
-): number {
+export function pickRecommendedRouteIndex(routes: RouteOptionDto[]): number {
   if (routes.length <= 1) return 0;
 
   let fastestIndex = 0;
@@ -319,7 +329,9 @@ export async function calculateRouteRisk(
   const routes: RouteOptionDto[] = rawRoutes.map((rawRoute) => {
     const evaluation = evaluateRoute(rawRoute.geometry, reports);
     return {
-      geometry: rawRoute.geometry.map(([lng, lat]) => [lat, lng] as [number, number]),
+      geometry: rawRoute.geometry.map(
+        ([lng, lat]) => [lat, lng] as [number, number],
+      ),
       distanceMeters: rawRoute.distanceMeters,
       durationSeconds: rawRoute.durationSeconds,
       riskScore: evaluation.riskScore,

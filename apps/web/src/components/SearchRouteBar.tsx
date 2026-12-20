@@ -1,9 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-} from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type {
   ReportDto,
   RouteOptionDto,
@@ -376,10 +371,7 @@ export default function SearchRouteBar({
             } else if (event.key === "ArrowUp" && suggestions.length > 0) {
               event.preventDefault();
               setActiveSuggestionIndex((index) => Math.max(index - 1, 0));
-            } else if (
-              event.key === "Enter" &&
-              activeSuggestionIndex >= 0
-            ) {
+            } else if (event.key === "Enter" && activeSuggestionIndex >= 0) {
               event.preventDefault();
               const suggestion = suggestions[activeSuggestionIndex];
               if (suggestion) selectPlace(suggestion);
@@ -520,7 +512,10 @@ export default function SearchRouteBar({
                     role="radio"
                     aria-checked={selected}
                     onClick={() =>
-                      onRouteStateChange({ ...routeState, selectedIndex: index })
+                      onRouteStateChange({
+                        ...routeState,
+                        selectedIndex: index,
+                      })
                     }
                     className={`flex min-h-11 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-start text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#03ab82] ${
                       selected

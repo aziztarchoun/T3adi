@@ -3,7 +3,12 @@
 // API calls are not cached here; the app uses its own offline queue.
 
 const CACHE_NAME = "t3adi-shell-v1";
-const SHELL_FILES = ["", "index.html", "manifest.webmanifest", "assets/logo.svg"];
+const SHELL_FILES = [
+  "",
+  "index.html",
+  "manifest.webmanifest",
+  "assets/logo.svg",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -54,7 +59,9 @@ self.addEventListener("fetch", (event) => {
       fetch(request)
         .then((response) => {
           const copy = response.clone();
-          void caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          void caches
+            .open(CACHE_NAME)
+            .then((cache) => cache.put(request, copy));
           return response;
         })
         .catch(() =>
@@ -63,7 +70,9 @@ self.addEventListener("fetch", (event) => {
             .then(
               (cached) =>
                 cached ||
-                caches.match(new URL("index.html", self.registration.scope).toString()),
+                caches.match(
+                  new URL("index.html", self.registration.scope).toString(),
+                ),
             ),
         ),
     );
@@ -77,7 +86,9 @@ self.addEventListener("fetch", (event) => {
       return fetch(request).then((response) => {
         if (response.ok && response.type === "basic") {
           const copy = response.clone();
-          void caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          void caches
+            .open(CACHE_NAME)
+            .then((cache) => cache.put(request, copy));
         }
         return response;
       });

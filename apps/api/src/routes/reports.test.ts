@@ -132,15 +132,7 @@ describe("reports API", () => {
     expect(freshBlocked).toBe(80);
     // A dispute lowers trust and the score.
     expect(
-      calculateConfidence(
-        "blocked",
-        "blocked",
-        now,
-        now,
-        1,
-        1,
-        now.getTime(),
-      ),
+      calculateConfidence("blocked", "blocked", now, now, 1, 1, now.getTime()),
     ).toBe(60);
     // Older reports decay.
     expect(

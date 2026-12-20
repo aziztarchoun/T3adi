@@ -177,8 +177,6 @@ body {
   background: linear-gradient(135deg, var(--color-ink), #174b65) !important;
 }
 
-
-
 .route-planner-trigger {
   display: inline-flex;
   align-items: center;

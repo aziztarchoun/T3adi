@@ -310,7 +310,9 @@ export default function ReportForm({
                   >
                     <HazardIcon type={option.icon} />
                   </span>
-                  <span className="leading-tight">{copy.type[option.value]}</span>
+                  <span className="leading-tight">
+                    {copy.type[option.value]}
+                  </span>
                 </button>
               );
             })}
@@ -351,7 +353,9 @@ export default function ReportForm({
                   <span
                     aria-hidden="true"
                     className={`h-3 w-3 shrink-0 rounded-full ${style.dot} ${
-                      option === "blocked" && selected ? "ring-2 ring-white/70" : ""
+                      option === "blocked" && selected
+                        ? "ring-2 ring-white/70"
+                        : ""
                     }`}
                   />
                   <span className="leading-tight">
