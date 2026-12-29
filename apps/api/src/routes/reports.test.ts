@@ -8,7 +8,7 @@ import {
   calculateConfidence,
   getReportFreshness,
 } from "../services/reports.js";
-import { cleanSearchName } from "./search.js";
+import { cleanSearchName } from "../services/search.js";
 
 const servers: Server[] = [];
 
@@ -824,6 +824,143 @@ describe("reports API", () => {
       expect(await risk.json()).toEqual({
         error: "Unable to calculate route",
       });
+    } finally {
+      await stub.close();
+    }
+  });
+  it("retries without alternatives when the trip is too long for them", async () => {
+    const baseUrl = await startServer();
+    const requests: Array<Record<string, unknown>> = [];
+    const stub = createServer((req, res) => {
+      let raw = "";
+      req.on("data", (chunk) => (raw += chunk));
+      req.on("end", () => {
+        const body = JSON.parse(raw) as Record<string, unknown>;
+        requests.push(body);
+        const tooLong = "alternative_routes" in body;
+        res.statusCode = tooLong ? 400 : 200;
+        res.setHeader("Content-Type", "application/json");
+        res.end(
+          JSON.stringify(
+            tooLong
+              ? { error: { code: 2004, message: "too long" } }
+              : {
+                  features: [
+                    {
+                      geometry: {
+                        coordinates: [
+                          [9.0, 34.5],
+                          [9.05, 34.55],
+                        ],
+                      },
+                      properties: { summary: { distance: 101_000 } },
+                    },
+                  ],
+                },
+          ),
+        );
+      });
+    });
+    await new Promise<void>((resolve) => stub.listen(0, "127.0.0.1", resolve));
+    const address = stub.address();
+    if (!address || typeof address === "string") throw new Error("No port");
+    try {
+      const risk = await withRoutingProvider(
+        `http://127.0.0.1:${address.port}`,
+        () => {
+          process.env.ROUTING_PROVIDER = "ors";
+          return fetch(
+            `${baseUrl}/api/routes/risk?originLat=34.50&originLng=9.00&destinationLat=34.55&destinationLng=9.05`,
+          );
+        },
+      );
+      expect(risk.status).toBe(200);
+      expect(requests).toHaveLength(2);
+      expect(requests[1]).not.toHaveProperty("alternative_routes");
+    } finally {
+      stub.closeAllConnections();
+      stub.close();
+    }
+  });
+
+  it("says when no road reaches the destination", async () => {
+    const baseUrl = await startServer();
+    const stub = await startRoutingStub(400, { code: "NoSegment" });
+    try {
+      const risk = await withRoutingProvider(stub.url, () =>
+        fetch(
+          `${baseUrl}/api/routes/risk?originLat=36.70&originLng=10.10&destinationLat=33.70&destinationLng=8.40`,
+        ),
+      );
+      expect(risk.status).toBe(404);
+    } finally {
+      await stub.close();
+    }
+  });
+
+  it("removes a resolved report from the map and from route risk", async () => {
+    const baseUrl = await startServer();
+    const headers = {
+      "Content-Type": "application/json",
+      "X-Device-Token": "resolved-report-test",
+    };
+    // A spot of its own, so reports from other tests do not interfere.
+    const lat = 33.2 + Math.random() * 0.2;
+    const lng = 9.4 + Math.random() * 0.2;
+    const created = await fetch(`${baseUrl}/api/reports`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        lat,
+        lng,
+        type: "pothole",
+        severity: "dangerous",
+      }),
+    });
+    const { id } = (await created.json()) as { id: string };
+    const stub = await startRoutingStub(200, {
+      routes: [
+        {
+          distance: 1_000,
+          duration: 100,
+          geometry: {
+            coordinates: [
+              [lng - 0.005, lat],
+              [lng + 0.005, lat],
+            ],
+          },
+        },
+      ],
+    });
+    const listedIds = async () => {
+      const response = await fetch(
+        `${baseUrl}/api/reports?south=${lat - 0.01}&north=${lat + 0.01}&west=${lng - 0.01}&east=${lng + 0.01}`,
+      );
+      const reports = (await response.json()) as Array<{ id: string }>;
+      return reports.map((report) => report.id);
+    };
+    const hazardIds = async () => {
+      const response = await withRoutingProvider(stub.url, () =>
+        fetch(
+          `${baseUrl}/api/routes/risk?originLat=${lat}&originLng=${lng - 0.005}&destinationLat=${lat}&destinationLng=${lng + 0.005}`,
+        ),
+      );
+      const body = (await response.json()) as {
+        routes: Array<{ hazards: Array<{ report: { id: string } }> }>;
+      };
+      return body.routes[0]?.hazards.map((hazard) => hazard.report.id);
+    };
+
+    try {
+      expect(await listedIds()).toContain(id);
+      expect(await hazardIds()).toContain(id);
+      await fetch(`${baseUrl}/api/reports/${id}/confirmations`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ vote: "resolved" }),
+      });
+      expect(await listedIds()).not.toContain(id);
+      expect(await hazardIds()).not.toContain(id);
     } finally {
       await stub.close();
     }

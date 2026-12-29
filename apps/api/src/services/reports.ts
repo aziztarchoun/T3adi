@@ -197,7 +197,9 @@ export async function listReports(
   bounds?: ReportBounds,
   filters: ReportFilters & { limit?: number } = {},
 ): Promise<ReportDto[]> {
-  const conditions = ["r.status <> 'hidden'", NOT_EXPIRED_SQL];
+  // A resolved hazard is gone: it must not stay on the map or count as a
+  // danger on a route.
+  const conditions = ["r.status = 'active'", NOT_EXPIRED_SQL];
   const values: Array<number | string> = [];
   if (bounds) {
     const start = values.length + 1;

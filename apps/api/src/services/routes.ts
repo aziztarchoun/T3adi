@@ -149,10 +149,53 @@ function resolveProvider(): {
   };
 }
 
+/** No drivable road connects the two points, or none is near one of them. */
+export class NoRouteError extends Error {}
+
+// ORS only looks 350 m around a point by default, so a tap on a beach or a
+// large field found no road.
+const MAX_ROAD_SNAP_METERS = 5_000;
+// ORS refuses to compute alternatives for trips over 100 km by road.
+const MAX_ALTERNATIVES_KM = 90;
+// "Route not found" and "no routable point near the coordinate".
+const ORS_NO_ROUTE_CODES = [2009, 2010];
+const OSRM_NO_ROUTE_CODES = ["NoRoute", "NoSegment"];
+
 async function fetchOrsRoutes(
   request: RouteRiskRequest,
   baseUrl: string,
   apiKey: string,
+): Promise<RawRoute[]> {
+  const [originX, originY] = projectMeters(
+    [request.originLng, request.originLat],
+    request.originLat,
+  );
+  const [destinationX, destinationY] = projectMeters(
+    [request.destinationLng, request.destinationLat],
+    request.originLat,
+  );
+  const straightLineKm =
+    Math.hypot(destinationX - originX, destinationY - originY) / 1000;
+
+  if (straightLineKm <= MAX_ALTERNATIVES_KM) {
+    try {
+      return await requestOrsRoutes(request, baseUrl, apiKey, true);
+    } catch (error) {
+      // The road can still be over the limit. One route is better than none.
+      if (!(error instanceof OrsRequestError)) throw error;
+    }
+  }
+  return requestOrsRoutes(request, baseUrl, apiKey, false);
+}
+
+/** ORS rejected the request itself (400), as opposed to being unavailable. */
+class OrsRequestError extends Error {}
+
+async function requestOrsRoutes(
+  request: RouteRiskRequest,
+  baseUrl: string,
+  apiKey: string,
+  withAlternatives: boolean,
 ): Promise<RawRoute[]> {
   const response = await fetch(
     `${baseUrl.replace(/\/$/, "")}/v2/directions/driving-car/geojson`,
@@ -168,18 +211,32 @@ async function fetchOrsRoutes(
           [request.originLng, request.originLat],
           [request.destinationLng, request.destinationLat],
         ],
-        alternative_routes: {
-          target_count: 2,
-          weight_factor: 1.4,
-          share_factor: 0.6,
-        },
+        radiuses: [MAX_ROAD_SNAP_METERS, MAX_ROAD_SNAP_METERS],
+        ...(withAlternatives
+          ? {
+              alternative_routes: {
+                target_count: 2,
+                weight_factor: 1.4,
+                share_factor: 0.6,
+              },
+            }
+          : {}),
         instructions: false,
       }),
       signal: AbortSignal.timeout(ROUTE_TIMEOUT_MS),
     },
   );
   if (!response.ok) {
-    throw new Error(`Routing provider returned ${response.status}`);
+    const failure = (await response.json().catch(() => null)) as {
+      error?: { code?: number };
+    } | null;
+    const code = failure?.error?.code;
+    const message = `Routing provider returned ${response.status} (code ${code ?? "none"})`;
+    if (code && ORS_NO_ROUTE_CODES.includes(code)) {
+      throw new NoRouteError(message);
+    }
+    if (response.status === 400) throw new OrsRequestError(message);
+    throw new Error(message);
   }
   const body = (await response.json()) as OrsResponse;
   const routes = (body.features ?? [])
@@ -209,7 +266,14 @@ async function fetchOsrmRoutes(
     { signal: AbortSignal.timeout(ROUTE_TIMEOUT_MS) },
   );
   if (!response.ok) {
-    throw new Error(`Routing provider returned ${response.status}`);
+    const failure = (await response.json().catch(() => null)) as {
+      code?: string;
+    } | null;
+    const message = `Routing provider returned ${response.status}`;
+    if (failure?.code && OSRM_NO_ROUTE_CODES.includes(failure.code)) {
+      throw new NoRouteError(message);
+    }
+    throw new Error(message);
   }
   const body = (await response.json()) as OsrmResponse;
   const routes = (body.routes ?? [])
