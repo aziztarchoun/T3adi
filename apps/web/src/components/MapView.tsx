@@ -86,8 +86,14 @@ async function loadMarkerImages(map: maplibregl.Map): Promise<void> {
 interface MapViewProps {
   reports: ReportDto[];
   userLocation?: { lat: number; lng: number } | null;
-  onMapClick?: () => void;
-  searchLocation?: { lat: number; lng: number } | null;
+  /** Where the map opens, before anything else moves it. */
+  initialCenter?: { lat: number; lng: number } | null;
+  onLocateRequest?: () => void;
+  onMapClick?: (location: { lat: number; lng: number }) => void;
+  searchLocation?: { lat: number; lng: number; zoom?: number } | null;
+  placePin?: { lat: number; lng: number } | null;
+  onMapDrag?: () => void;
+  onRouteSelect?: (index: number) => void;
   onReportSelect?: (report: ReportDto) => void;
   onBoundsChange?: (bounds: ReportBounds) => void;
   routes?: RouteOptionDto[] | null;
@@ -118,9 +124,9 @@ function addMapLayers(map: maplibregl.Map) {
     source: "route-alternatives",
     layout: { "line-cap": "round", "line-join": "round" },
     paint: {
-      "line-color": "#9EB3C2",
-      "line-width": 4,
-      "line-opacity": 0.55,
+      "line-color": "#6B7F8E",
+      "line-width": 6,
+      "line-opacity": 0.7,
     },
   });
 
@@ -226,8 +232,13 @@ function addMapLayers(map: maplibregl.Map) {
 export default memo(function MapView({
   reports,
   userLocation,
+  initialCenter,
+  onLocateRequest,
   onMapClick,
   searchLocation,
+  placePin,
+  onMapDrag,
+  onRouteSelect,
   onReportSelect,
   onBoundsChange,
   routes,
@@ -240,11 +251,15 @@ export default memo(function MapView({
   const [mapReady, setMapReady] = useState(false);
   const callbacksRef = useRef({
     onMapClick,
+    onMapDrag,
+    onRouteSelect,
     onReportSelect,
     onBoundsChange,
   });
   callbacksRef.current = {
     onMapClick,
+    onMapDrag,
+    onRouteSelect,
     onReportSelect,
     onBoundsChange,
   };
@@ -255,10 +270,23 @@ export default memo(function MapView({
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
   const endpointMarkersRef = useRef<maplibregl.Marker[]>([]);
   const highlightMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const hasCenteredOnUserRef = useRef(false);
+  // A chosen place or route decides the view, not a late GPS fix.
+  const isMapInUseRef = useRef(false);
+  isMapInUseRef.current = Boolean(placePin || routes?.length);
 
   const routeIndex =
     routes && routes[selectedRouteIndex] ? selectedRouteIndex : 0;
   const selectedRoute = routes?.[routeIndex] ?? null;
+  const routesRef = useRef(routes);
+  routesRef.current = routes;
+  // Changes with the trip itself, not when another option is selected.
+  const routesKey = (routes ?? [])
+    .map(
+      ({ geometry, distanceMeters }) =>
+        `${geometry[0]?.join()}>${geometry.at(-1)?.join()}:${distanceMeters}`,
+    )
+    .join("|");
 
   // Create the map once.
   useEffect(() => {
@@ -268,7 +296,9 @@ export default memo(function MapView({
     const map = new maplibregl.Map({
       container,
       style: STYLE_URL,
-      center: TUNIS_CENTER,
+      center: initialCenter
+        ? [initialCenter.lng, initialCenter.lat]
+        : TUNIS_CENTER,
       zoom: DEFAULT_ZOOM,
       maxBounds: TUNISIA_MAX_BOUNDS,
       minZoom: 5,
@@ -350,7 +380,25 @@ export default memo(function MapView({
           return;
         }
       }
-      callbacksRef.current.onMapClick?.();
+      // A finger is wider than the line, so look around the tap.
+      const { x, y } = event.point;
+      const alternative = map.queryRenderedFeatures(
+        [
+          [x - 12, y - 12],
+          [x + 12, y + 12],
+        ],
+        { layers: ["route-alternatives-line"] },
+      )[0];
+      if (alternative) {
+        callbacksRef.current.onRouteSelect?.(
+          Number(alternative.properties?.index),
+        );
+        return;
+      }
+      callbacksRef.current.onMapClick?.({
+        lat: event.lngLat.lat,
+        lng: event.lngLat.lng,
+      });
     };
 
     map.on("load", () => {
@@ -379,6 +427,7 @@ export default memo(function MapView({
       });
     });
     map.on("click", handleClick);
+    map.on("dragstart", () => callbacksRef.current.onMapDrag?.());
     map.on("moveend", handleMoveEnd);
 
     // Keep the canvas in sync with the container: window resizing, mobile
@@ -411,9 +460,11 @@ export default memo(function MapView({
       map.remove();
       mapRef.current = null;
       userMarkerRef.current = null;
+      hasCenteredOnUserRef.current = false;
       endpointMarkersRef.current = [];
       setMapReady(false);
     };
+    // The opening position is read once; later changes must not rebuild the map.
   }, []);
 
   // Reports → clustered GeoJSON source.
@@ -450,7 +501,10 @@ export default memo(function MapView({
 
     const toLineFeature = (route: RouteOptionDto) => ({
       type: "Feature" as const,
-      properties: { color: routeColors[route.riskLabel] },
+      properties: {
+        color: routeColors[route.riskLabel],
+        index: routes?.indexOf(route) ?? 0,
+      },
       geometry: {
         type: "LineString" as const,
         coordinates: route.geometry.map(
@@ -506,34 +560,46 @@ export default memo(function MapView({
     }
   }, [routes, routeIndex, selectedRoute, mapReady]);
 
-  // Fit the map to the selected route.
+  // Fit the map to every option once, so switching between them compares
+  // routes on the same view.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady || !routes || routes.length === 0) return;
-    const route = routes[routeIndex] ?? routes[0];
-    if (!route || route.geometry.length === 0) return;
+    if (!map || !mapReady || !routesKey) return;
+    const points = (routesRef.current ?? []).flatMap((route) => route.geometry);
+    if (points.length === 0) return;
     let south = Number.POSITIVE_INFINITY;
     let north = Number.NEGATIVE_INFINITY;
     let west = Number.POSITIVE_INFINITY;
     let east = Number.NEGATIVE_INFINITY;
-    for (const [lat, lng] of route.geometry) {
+    for (const [lat, lng] of points) {
       south = Math.min(south, lat);
       north = Math.max(north, lat);
       west = Math.min(west, lng);
       east = Math.max(east, lng);
     }
+    // Keep both ends clear of the search bar and the route card.
+    const { clientWidth, clientHeight } = map.getContainer();
+    const isWide = clientWidth >= 768;
+    const isRtl = document.documentElement.dir === "rtl";
+    const controlsSide = 84; // zoom buttons
+    const cardSide = isWide ? Math.min(440, clientWidth * 0.55) : 48;
     map.fitBounds(
       [
         [west, south],
         [east, north],
       ],
       {
-        padding: { top: 170, bottom: 300, left: 48, right: 48 },
+        padding: {
+          top: 160,
+          bottom: isWide ? 60 : Math.min(270, clientHeight * 0.42),
+          left: isRtl ? controlsSide : cardSide,
+          right: isRtl ? cardSide : controlsSide,
+        },
         maxZoom: 15,
         duration: 600,
       },
     );
-  }, [routes, routeIndex, mapReady]);
+  }, [routesKey, mapReady]);
 
   // Search result pans the map.
   useEffect(() => {
@@ -541,18 +607,46 @@ export default memo(function MapView({
     if (!map || !mapReady || !searchLocation) return;
     map.easeTo({
       center: [searchLocation.lng, searchLocation.lat],
+      ...(searchLocation.zoom ? { zoom: searchLocation.zoom } : {}),
       duration: 800,
     });
   }, [searchLocation, mapReady]);
 
-  // User location jumps the map and shows a blue dot.
+  // Pin on the chosen place. On phones, keep it clear of the bottom card.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || !placePin) return;
+    const element = document.createElement("div");
+    element.className = "t3adi-place-pin";
+    element.innerHTML =
+      '<svg width="34" height="44" viewBox="0 0 34 44" aria-hidden="true"><path d="M17 1.500C8.400 1.500 1.500 8.400 1.500 17 1.500 28.500 17 42.500 17 42.500S32.500 28.500 32.500 17C32.500 8.400 25.600 1.500 17 1.500Z" fill="#0F283C" stroke="#ffffff" stroke-width="2.500"/><circle cx="17" cy="17" r="5.500" fill="#FBB615"/></svg>';
+    const position: [number, number] = [placePin.lng, placePin.lat];
+    const marker = new maplibregl.Marker({ element, anchor: "bottom" })
+      .setLngLat(position)
+      .addTo(map);
+    const visibleHeight = map.getContainer().clientHeight - 230;
+    if (map.project(position).y > visibleHeight && !map.isMoving()) {
+      map.easeTo({ center: position, duration: 400 });
+    }
+    return () => {
+      marker.remove();
+    };
+  }, [placePin, mapReady]);
+
+  // The blue dot follows the user. The map only moves for the first position,
+  // so a driver can look around without being pulled back.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady || !userLocation) return;
-    map.jumpTo({
-      center: [userLocation.lng, userLocation.lat],
-      zoom: USER_LOCATION_ZOOM,
-    });
+    if (!hasCenteredOnUserRef.current) {
+      hasCenteredOnUserRef.current = true;
+      if (!isMapInUseRef.current) {
+        map.jumpTo({
+          center: [userLocation.lng, userLocation.lat],
+          zoom: USER_LOCATION_ZOOM,
+        });
+      }
+    }
     if (!userMarkerRef.current) {
       const element = document.createElement("div");
       element.className = "t3adi-user-dot";
@@ -637,9 +731,11 @@ export default memo(function MapView({
             className="map-control-button"
             aria-label={mapLabels.centerLocation}
             title={mapLabels.centerLocation}
-            disabled={!userLocation}
             onClick={() => {
-              if (!userLocation) return;
+              if (!userLocation) {
+                onLocateRequest?.();
+                return;
+              }
               mapRef.current?.flyTo({
                 center: [userLocation.lng, userLocation.lat],
                 zoom: USER_LOCATION_ZOOM,

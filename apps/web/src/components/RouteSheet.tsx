@@ -1,12 +1,15 @@
-import { useState } from "react";
+import { useMemo, useRef, useState, type TouchEvent } from "react";
 import type {
   ReportDto,
   RouteHazard,
   RouteOptionDto,
 } from "@road-safety-map/shared";
-import { googleMapsDirectionsUrl } from "../api/reports";
+import { useIsMobile } from "../hooks/useIsMobile";
 import type { Language, Translation } from "../i18n";
+import { googleMapsDirectionsUrl } from "../utils/googleMapsDirections";
 import type { RouteSelection } from "./SearchRouteBar";
+
+const SWIPE_PIXELS = 30;
 
 const WEB_BASE_URL =
   (
@@ -25,6 +28,9 @@ interface RouteSheetProps {
   routeState: RouteSelection;
   language: Language;
   copy: Translation;
+  /** On phones the card stays small until the driver asks for details. */
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
   onClose: () => void;
   onHazardSelect: (report: ReportDto) => void;
   onRouteIndexChange: (index: number) => void;
@@ -70,11 +76,24 @@ export default function RouteSheet({
   routeState,
   language,
   copy,
+  expanded,
+  onExpandedChange,
   onClose,
   onHazardSelect,
   onRouteIndexChange,
 }: RouteSheetProps) {
   const [explanationOpen, setExplanationOpen] = useState(false);
+  const isMobile = useIsMobile();
+  const swipeStartRef = useRef<number | null>(null);
+  const directionsUrl = useMemo(
+    () =>
+      googleMapsDirectionsUrl(
+        routeState.request,
+        routeState.routes,
+        routeState.selectedIndex,
+      ),
+    [routeState],
+  );
 
   const selectedRoute =
     routeState.routes[routeState.selectedIndex] ?? routeState.routes[0];
@@ -140,40 +159,53 @@ export default function RouteSheet({
   }
 
   const recommendationReason = getRecommendationReason();
-  const headerSubtitle =
-    routeState.routes.length === 1
-      ? `${formatDuration(selectedRoute.durationSeconds, copy)} · ${formatDistance(selectedRoute.distanceMeters, copy)}`
-      : (recommendationReason ?? null);
+  const hazardCount = selectedRoute.hazards.length;
+  // Desktop has room beside the map, so the details are always shown there.
+  const showDetails = expanded || !isMobile;
+
+  function handleSwipeEnd(event: TouchEvent) {
+    const endY = event.changedTouches[0]?.clientY;
+    const startY = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (startY === null || endY === undefined) return;
+    if (startY - endY > SWIPE_PIXELS) onExpandedChange(true);
+    if (endY - startY > SWIPE_PIXELS) onExpandedChange(false);
+  }
 
   return (
-    <div className="route-sheet">
-      {/* drag handle — mobile only */}
+    <section className="route-sheet" aria-label={copy.directions}>
       <div
-        aria-hidden="true"
-        className="mx-auto mb-1 mt-2.5 h-1 w-10 shrink-0 rounded-full bg-[#C9D1D6] md:hidden"
-      />
-
-      <div className="flex flex-col gap-[14px] px-[18px] pb-[22px] pt-2">
-        {/* header */}
-        <div className="flex items-start -me-2.5">
-          <div className="flex-1">
+        className="sticky top-0 z-10 touch-none bg-inherit pt-2.5"
+        onTouchStart={(event) => {
+          swipeStartRef.current = event.touches[0]?.clientY ?? null;
+        }}
+        onTouchEnd={handleSwipeEnd}
+      >
+        <div
+          aria-hidden="true"
+          className="mx-auto mb-1 h-1 w-10 rounded-full bg-[#C9D1D6] md:hidden"
+        />
+        <div className="flex items-start gap-1 pe-2 ps-[18px]">
+          <div className="min-w-0 flex-1 pt-1">
             <h2
               style={{ fontFamily: "var(--font-display)" }}
-              className="text-[22px] font-extrabold leading-tight text-[#0F283C]"
+              className="text-[19px] font-extrabold leading-tight text-[#0F283C]"
             >
               {verdictLabels[verdictLevel]}
             </h2>
-            {headerSubtitle && (
-              <p className="mt-[3px] text-[14.5px] leading-snug text-[#4B5B68]">
-                {headerSubtitle}
-              </p>
-            )}
+            <p
+              dir="auto"
+              className="mt-[3px] truncate text-start text-[14px] leading-snug text-[#4B5B68]"
+            >
+              {routeState.originName ?? copy.yourLocation} →{" "}
+              {routeState.destinationName}
+            </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label={copy.close}
-            className="grid h-11 w-11 shrink-0 place-items-center self-start rounded-full text-[#0F283C] transition-colors hover:bg-[#0F283C]/5 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2"
+            aria-label={copy.routeToggleActive}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-[#0F283C] transition-colors hover:bg-[#0F283C]/5 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C]"
           >
             <svg
               aria-hidden="true"
@@ -189,145 +221,171 @@ export default function RouteSheet({
             </svg>
           </button>
         </div>
+      </div>
 
-        {/* route alternatives */}
-        {routeState.routes.length > 1 && (
-          <div
-            role="radiogroup"
-            aria-label={copy.routeAlternatives}
-            className="flex flex-col gap-2"
-          >
-            {routeState.routes.map((route, index) => {
-              const selected = index === routeState.selectedIndex;
-              return (
-                <button
-                  key={index}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => onRouteIndexChange(index)}
-                  className={`flex min-h-[60px] w-full items-center justify-between gap-2 rounded-[14px] px-3 py-2 text-start transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2 ${
-                    selected
-                      ? "border-2 border-[#0F283C] bg-[#FFF4D6]"
-                      : "border border-[#C9D1D6] bg-white hover:border-[#8795A0]"
-                  }`}
-                >
-                  <span className="flex flex-col gap-[2px]">
-                    <strong className="text-[15px] leading-snug text-[#0F283C]">
-                      {index === 0
-                        ? copy.routeRecommended
-                        : `${copy.routeAlternative} ${index}`}
-                    </strong>
-                    <span className="text-[14px] leading-snug text-[#4B5B68]">
-                      {formatDuration(route.durationSeconds, copy)} ·{" "}
-                      {formatDistance(route.distanceMeters, copy)}
-                    </span>
-                  </span>
-                  <span
-                    className={`shrink-0 rounded-full px-[10px] py-[5px] text-[13px] font-bold leading-tight ${riskBadgeStyle[route.riskLabel]}`}
-                  >
-                    {riskLabels[route.riskLabel]} · {route.riskScore}/100
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {/* hazard rows */}
-        {selectedRoute.hazards.length > 0 && (
-          <div>
-            {selectedRoute.hazards.map((hazard) => (
+      <div className="flex flex-col gap-3 px-[18px] pb-[max(1rem,env(safe-area-inset-bottom,0px))] pt-2.5">
+        <div
+          role="radiogroup"
+          aria-label={copy.routeAlternatives}
+          className="flex gap-2"
+        >
+          {routeState.routes.map((route, index) => {
+            const selected = route === selectedRoute;
+            return (
               <button
-                key={hazard.report.id}
+                key={index}
                 type="button"
-                onClick={() => onHazardSelect(hazard.report)}
-                className="flex w-full items-center gap-3 border-t border-[#E3E7E9] py-1 text-start focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2"
-                style={{ minHeight: "52px" }}
+                role="radio"
+                aria-checked={selected}
+                onClick={() => onRouteIndexChange(index)}
+                className={`min-w-0 flex-1 rounded-[14px] px-3 py-2 text-start transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2 ${
+                  selected
+                    ? "border-2 border-[#0F283C] bg-[#FFF4D6]"
+                    : "border-2 border-[#E3E7E9] bg-white hover:border-[#8795A0]"
+                }`}
               >
-                <img
-                  src={`${WEB_BASE_URL}assets/markers/${hazard.report.severity}-${hazard.report.type}.png`}
-                  alt=""
-                  aria-hidden="true"
-                  className="h-[34px] w-[34px] shrink-0 object-contain"
-                />
-                <span className="flex flex-1 flex-col gap-[1px]">
-                  <strong className="text-[15px] leading-snug text-[#0F283C]">
-                    {copy.type[hazard.report.type]} ·{" "}
-                    {copy.severityLabel[hazard.report.severity]}
+                {routeState.routes.length > 1 && (
+                  <span className="block truncate text-[12.5px] leading-snug text-[#4B5B68]">
+                    {index === 0
+                      ? copy.routeRecommended
+                      : `${copy.routeAlternative} ${index}`}
+                  </span>
+                )}
+                <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                  <strong className="text-[17px] leading-snug text-[#0F283C]">
+                    {formatDuration(route.durationSeconds, copy)}
                   </strong>
-                  <span className="text-[13.5px] leading-snug text-[#4B5B68]">
-                    {Math.round(hazard.distanceMeters)} m ·{" "}
-                    {formatRelativeAge(
-                      hazard.report.createdAt,
-                      hazard.report.lastConfirmedAt,
-                      language,
-                    )}
+                  <span
+                    className={`rounded-full px-2 py-[3px] text-[12px] font-bold leading-tight ${riskBadgeStyle[route.riskLabel]}`}
+                  >
+                    {riskLabels[route.riskLabel]}
                   </span>
                 </span>
-                <svg
-                  aria-hidden="true"
-                  className="shrink-0 text-[#0F283C]"
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M9 6l6 6-6 6" />
-                </svg>
+                <span className="block text-[13px] leading-snug text-[#4B5B68]">
+                  {formatDistance(route.distanceMeters, copy)}
+                </span>
               </button>
-            ))}
-          </div>
-        )}
+            );
+          })}
+        </div>
 
-        {selectedRoute.hazards.length === 0 && (
-          <p className="text-[15px] font-semibold text-[#15803D]">
-            {copy.routeNoHazards}
-          </p>
-        )}
-
-        {/* Google Maps */}
-        <a
-          href={googleMapsDirectionsUrl(routeState.request)}
-          target="_blank"
-          rel="noreferrer"
-          className="flex min-h-[52px] items-center justify-center gap-2 rounded-[14px] bg-[#0F283C] px-3 py-1.5 text-[16px] font-bold text-white no-underline transition-colors hover:bg-[#1a3a52] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#FBB615] focus-visible:ring-offset-2"
-        >
-          <svg
-            aria-hidden="true"
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+        <div className="flex gap-2">
+          <button
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => onExpandedChange(!expanded)}
+            className="min-h-12 flex-1 rounded-[14px] border border-[#C9D1D6] bg-white px-3 text-[15px] font-bold text-[#0F283C] transition-colors hover:bg-[#F1F4F5] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] md:hidden"
           >
-            <path d="M9 6h9v9M18 6L6 18" />
-          </svg>
-          {copy.openGoogleMaps}
-        </a>
+            {expanded
+              ? copy.showMap
+              : `${copy.routeDetails}${hazardCount > 0 ? ` (${hazardCount})` : ""}`}
+          </button>
+          <a
+            href={directionsUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-[14px] bg-[#0F283C] px-3 text-[15px] font-bold text-white no-underline transition-colors hover:bg-[#1a3a52] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#FBB615]"
+          >
+            <svg
+              aria-hidden="true"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M9 6h9v9M18 6L6 18" />
+            </svg>
+            Google Maps
+          </a>
+        </div>
 
-        {/* score help */}
-        <button
-          type="button"
-          aria-expanded={explanationOpen}
-          onClick={() => setExplanationOpen((v) => !v)}
-          className="min-h-8 self-start border-0 bg-transparent text-[13.5px] text-[#4B5B68] underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2"
-        >
-          {copy.routeScoreHelp}
-        </button>
-        {explanationOpen && (
-          <p className="text-[13px] leading-relaxed text-[#4B5B68]">
-            {copy.routeScoreHelpText}
-          </p>
+        {showDetails && (
+          <>
+            {recommendationReason && (
+              <p className="text-[14.5px] leading-snug text-[#4B5B68]">
+                {copy.routeRecommended} : {recommendationReason}
+              </p>
+            )}
+            {/* hazard rows */}
+            {selectedRoute.hazards.length > 0 && (
+              <div>
+                {selectedRoute.hazards.map((hazard) => (
+                  <button
+                    key={hazard.report.id}
+                    type="button"
+                    onClick={() => onHazardSelect(hazard.report)}
+                    className="flex w-full items-center gap-3 border-t border-[#E3E7E9] py-1 text-start focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2"
+                    style={{ minHeight: "52px" }}
+                  >
+                    <img
+                      src={`${WEB_BASE_URL}assets/markers/${hazard.report.severity}-${hazard.report.type}.png`}
+                      alt=""
+                      aria-hidden="true"
+                      className="h-[34px] w-[34px] shrink-0 object-contain"
+                    />
+                    <span className="flex flex-1 flex-col gap-[1px]">
+                      <strong className="text-[15px] leading-snug text-[#0F283C]">
+                        {copy.type[hazard.report.type]} ·{" "}
+                        {copy.severityLabel[hazard.report.severity]}
+                      </strong>
+                      <span className="text-[13.5px] leading-snug text-[#4B5B68]">
+                        {Math.round(hazard.distanceMeters)} m ·{" "}
+                        {formatRelativeAge(
+                          hazard.report.createdAt,
+                          hazard.report.lastConfirmedAt,
+                          language,
+                        )}
+                      </span>
+                    </span>
+                    <svg
+                      aria-hidden="true"
+                      className="shrink-0 text-[#0F283C]"
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M9 6l6 6-6 6" />
+                    </svg>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {selectedRoute.hazards.length === 0 && (
+              <p className="text-[15px] font-semibold text-[#15803D]">
+                {copy.routeNoHazards}
+              </p>
+            )}
+
+            {/* score help */}
+            <button
+              type="button"
+              aria-expanded={explanationOpen}
+              onClick={() => setExplanationOpen((v) => !v)}
+              className="min-h-8 self-start border-0 bg-transparent text-[13.5px] text-[#4B5B68] underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2"
+            >
+              {copy.routeScoreHelp}
+            </button>
+            {explanationOpen && (
+              <p className="text-[13px] leading-relaxed text-[#4B5B68]">
+                {copy.routeScoreHelpText}
+              </p>
+            )}
+            <p className="text-[13px] leading-relaxed text-[#4B5B68]">
+              {copy.googleMapsStopsHint}
+            </p>
+          </>
         )}
       </div>
-    </div>
+    </section>
   );
 }

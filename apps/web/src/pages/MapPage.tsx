@@ -1,11 +1,23 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type ReportDto,
   type ReportSeverity,
   type ReportType,
 } from "@road-safety-map/shared";
-import { createReport } from "../api/reports";
+import { calculateRouteRisk, createReport, NoRouteError } from "../api/reports";
+import {
+  placeFromCoordinates,
+  reverseGeocode,
+  type Place,
+} from "../api/search";
+import PlaceCard from "../components/PlaceCard";
+import {
+  isLocationAlreadyAllowed,
+  isWithinTunisia,
+  readSavedLocation,
+  useUserLocation,
+} from "../hooks/useUserLocation";
 import type { ReportBounds } from "../api/reports";
 import MapView from "../components/MapView";
 import MapHeader from "../components/MapHeader";
@@ -27,21 +39,12 @@ import { enqueueReport, registerOnlineFlush } from "../utils/offlineQueue";
 import ModerationPage from "./ModerationPage";
 
 const DEFAULT_LOCATION = { lat: 36.8065, lng: 10.1815 };
-const TUNISIA_BOUNDS = {
-  minLat: 30.0,
-  maxLat: 37.6,
-  minLng: 7.5,
-  maxLng: 11.6,
+const PLACE_ZOOM: Record<Place["kind"], number> = {
+  city: 12,
+  area: 14,
+  street: 16,
+  poi: 16,
 };
-
-function isWithinTunisia(lat: number, lng: number): boolean {
-  return (
-    lat >= TUNISIA_BOUNDS.minLat &&
-    lat <= TUNISIA_BOUNDS.maxLat &&
-    lng >= TUNISIA_BOUNDS.minLng &&
-    lng <= TUNISIA_BOUNDS.maxLng
-  );
-}
 
 const WEB_BASE_URL =
   (
@@ -49,14 +52,6 @@ const WEB_BASE_URL =
       env?: Record<string, string | undefined>;
     }
   ).env?.BASE_URL ?? "/";
-const IS_DEVELOPMENT = Boolean(
-  (
-    import.meta as ImportMeta & {
-      env?: { DEV?: boolean };
-    }
-  ).env?.DEV,
-);
-const SAVED_LOCATION_KEY = "t3adi-user-location";
 const LANGUAGE_KEY = "t3adi-language";
 
 function getInitialLanguage(): Language {
@@ -69,28 +64,9 @@ function getInitialLanguage(): Language {
   return "fr";
 }
 
-function hasSavedLocation() {
-  if (IS_DEVELOPMENT) return false;
-
-  try {
-    const savedLocation = localStorage.getItem(SAVED_LOCATION_KEY);
-    if (!savedLocation) return false;
-    const parsed = JSON.parse(savedLocation) as {
-      lat?: unknown;
-      lng?: unknown;
-    };
-    return typeof parsed.lat === "number" && typeof parsed.lng === "number";
-  } catch {
-    return false;
-  }
-}
-
 export default function MapPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [locationPromptOpen, setLocationPromptOpen] = useState(
-    () => !hasSavedLocation(),
-  );
-  const [locationRequesting, setLocationRequesting] = useState(false);
+  const [locationPromptOpen, setLocationPromptOpen] = useState(false);
   const [locationNotice, setLocationNotice] = useState<string | null>(null);
   const [reportFormOpen, setReportFormOpen] = useState(false);
   const [selectedReport, setSelectedReport] = useState<ReportDto | null>(null);
@@ -101,11 +77,26 @@ export default function MapPage() {
   const [searchLocation, setSearchLocation] = useState<{
     lat: number;
     lng: number;
+    zoom?: number;
   } | null>(null);
-  const [userLocation, setUserLocation] = useState<{
-    lat: number;
-    lng: number;
-  } | null>(null);
+  const [savedLocation] = useState(readSavedLocation);
+  const {
+    location: userLocation,
+    status: locationStatus,
+    request: requestLocation,
+    setManualLocation,
+  } = useUserLocation();
+  const [place, setPlace] = useState<Place | null>(null);
+  // A start other than the user's position, chosen with "Start from here".
+  const [routeStart, setRouteStart] = useState<Place | null>(null);
+  // Destination of a trip that still has no starting point.
+  const [pendingDestination, setPendingDestination] = useState<Place | null>(
+    null,
+  );
+  const [routeDetailsOpen, setRouteDetailsOpen] = useState(false);
+  const [routeLoading, setRouteLoading] = useState(false);
+  const [routeError, setRouteError] = useState<string | null>(null);
+  const routeRequestIdRef = useRef(0);
   const [routeState, setRouteState] = useState<RouteSelection | null>(null);
   const [reportBounds, setReportBounds] = useState<ReportBounds | null>(null);
   const [highlightedPosition, setHighlightedPosition] = useState<{
@@ -178,26 +169,32 @@ export default function MapPage() {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [reportFormOpen, selectedReport]);
 
+  // Ask for the position without a prompt when the driver already agreed.
   useEffect(() => {
-    if (IS_DEVELOPMENT) return;
+    let cancelled = false;
+    void isLocationAlreadyAllowed().then((allowed) => {
+      if (cancelled) return;
+      if (allowed || savedLocation) requestLocation();
+      else setLocationPromptOpen(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [requestLocation, savedLocation]);
 
-    try {
-      const savedLocation = localStorage.getItem(SAVED_LOCATION_KEY);
-      if (!savedLocation) return;
-      const parsed = JSON.parse(savedLocation) as {
-        lat?: unknown;
-        lng?: unknown;
-      };
-      if (typeof parsed.lat !== "number" || typeof parsed.lng !== "number") {
-        return;
-      }
-      const location = { lat: parsed.lat, lng: parsed.lng };
-      setUserLocation(location);
-      setLocationPromptOpen(false);
-    } catch {
-      localStorage.removeItem(SAVED_LOCATION_KEY);
-    }
-  }, []);
+  useEffect(() => {
+    if (locationStatus === "idle" || locationStatus === "requesting") return;
+    setLocationPromptOpen(false);
+    setLocationNotice(
+      {
+        active: null,
+        denied: copy.locationDenied,
+        unavailable: copy.locationUnavailable,
+        outside: copy.locationOutside,
+        insecure: copy.locationInsecure,
+      }[locationStatus],
+    );
+  }, [locationStatus, copy]);
 
   const createReportMutation = useMutation({
     mutationFn: async (input: Parameters<typeof createReport>[0]) => {
@@ -234,84 +231,81 @@ export default function MapPage() {
   };
 
   function handleSelectTestLocation(loc: { lat: number; lng: number }) {
-    setUserLocation(loc);
+    setManualLocation(loc);
+    setSearchLocation({ ...loc, zoom: 14 });
     setLocationNotice(null);
     setLocationPromptOpen(false);
   }
 
-  function handleAllowLocation() {
-    if (!navigator.geolocation) {
-      setLocationPromptOpen(false);
-      setLocationNotice(copy.loadError);
-      return;
-    }
-
-    if (
-      window.isSecureContext === false &&
-      window.location.hostname !== "localhost" &&
-      window.location.hostname !== "127.0.0.1"
-    ) {
-      setLocationPromptOpen(false);
-      setLocationNotice(copy.safariLocationHint);
-      handleSelectTestLocation(DEFAULT_LOCATION);
-      return;
-    }
-
-    setLocationRequesting(true);
-
-    const onLocationSuccess = (position: GeolocationPosition) => {
-      const { latitude, longitude } = position.coords;
-      if (isWithinTunisia(latitude, longitude)) {
-        const nextLocation = { lat: latitude, lng: longitude };
-        setUserLocation(nextLocation);
-        setLocationNotice(null);
-        if (!IS_DEVELOPMENT) {
-          try {
-            localStorage.setItem(
-              SAVED_LOCATION_KEY,
-              JSON.stringify(nextLocation),
-            );
-          } catch {
-            // ignore
-          }
-        }
-      } else {
-        setUserLocation(DEFAULT_LOCATION);
-        setLocationNotice(copy.locationOutsideTunisia);
+  const planRoute = useCallback(
+    async (destination: Place, start: Place | null) => {
+      const origin = start ?? userLocation;
+      if (!origin) {
+        setPendingDestination(destination);
+        setRouteError(null);
+        if (locationStatus === "idle") setLocationPromptOpen(true);
+        else if (locationStatus !== "requesting") requestLocation();
+        return;
       }
-      setLocationRequesting(false);
-      setLocationPromptOpen(false);
-    };
 
-    const onLocationFailure = (error: GeolocationPositionError) => {
-      setLocationRequesting(false);
-      setLocationPromptOpen(false);
-      setUserLocation(DEFAULT_LOCATION);
-      if (error.code === error.PERMISSION_DENIED) {
-        setLocationNotice(copy.safariLocationHint);
-      } else {
-        setLocationNotice(copy.loadError);
+      // Only the latest request may change the map.
+      const requestId = ++routeRequestIdRef.current;
+      setPendingDestination(null);
+      setRouteError(null);
+      setRouteLoading(true);
+      const request = {
+        originLat: origin.lat,
+        originLng: origin.lng,
+        destinationLat: destination.lat,
+        destinationLng: destination.lng,
+      };
+      try {
+        const { routes } = await calculateRouteRisk(request);
+        if (requestId !== routeRequestIdRef.current) return;
+        if (routes.length === 0) throw new NoRouteError("No road found");
+        setRouteDetailsOpen(false);
+        setRouteState({
+          request,
+          routes,
+          selectedIndex: 0,
+          originName: start?.name ?? null,
+          destinationName: destination.name,
+        });
+      } catch (error) {
+        if (requestId !== routeRequestIdRef.current) return;
+        setRouteState(null);
+        setRouteError(
+          error instanceof NoRouteError ? copy.routeNoRoad : copy.routeError,
+        );
+      } finally {
+        if (requestId === routeRequestIdRef.current) setRouteLoading(false);
       }
-    };
+    },
+    [userLocation, locationStatus, requestLocation, copy],
+  );
 
-    navigator.geolocation.getCurrentPosition(
-      onLocationSuccess,
-      (firstError) => {
-        if (
-          firstError.code === firstError.TIMEOUT ||
-          firstError.code === firstError.POSITION_UNAVAILABLE
-        ) {
-          navigator.geolocation.getCurrentPosition(
-            onLocationSuccess,
-            onLocationFailure,
-            { enableHighAccuracy: false, timeout: 12_000, maximumAge: 300_000 },
-          );
-        } else {
-          onLocationFailure(firstError);
-        }
-      },
-      { enableHighAccuracy: true, timeout: 5000, maximumAge: 60_000 },
-    );
+  // Continue a trip as soon as its starting point is known.
+  useEffect(() => {
+    if (pendingDestination && userLocation) {
+      void planRoute(pendingDestination, null);
+    }
+  }, [pendingDestination, userLocation, planRoute]);
+
+  const cancelRoute = useCallback(() => {
+    routeRequestIdRef.current += 1;
+    setRouteLoading(false);
+    setRouteError(null);
+    setRouteState(null);
+  }, []);
+
+  function handleStartHere(start: Place) {
+    setRouteStart(start);
+    if (pendingDestination) {
+      setPlace(pendingDestination);
+      void planRoute(pendingDestination, start);
+    } else {
+      setPlace(null);
+    }
   }
 
   const handleReportSelect = useCallback((report: ReportDto) => {
@@ -328,7 +322,7 @@ export default function MapPage() {
     [copy],
   );
 
-  // Sort search suggestions near the user. If GPS is off, use the map centre.
+  // Rank suggestions near the user. If GPS is off, use the map centre.
   const searchBias = useMemo(() => {
     if (userLocation) return userLocation;
     if (reportBounds) {
@@ -337,20 +331,67 @@ export default function MapPage() {
         lng: (reportBounds.east + reportBounds.west) / 2,
       };
     }
-    return DEFAULT_LOCATION;
-  }, [userLocation, reportBounds]);
+    return savedLocation ?? DEFAULT_LOCATION;
+  }, [userLocation, reportBounds, savedLocation]);
 
-  const handleMapClick = useCallback(() => {
-    setSelectedReport(null);
+  const handleMapDrag = useCallback(() => setRouteDetailsOpen(false), []);
+  const handleRouteSelect = useCallback((selectedIndex: number) => {
+    setRouteState((current) => current && { ...current, selectedIndex });
   }, []);
 
-  const handlePlaceSelect = useCallback(
+  const reverseLookupRef = useRef<AbortController | null>(null);
+
+  const handleMapClick = useCallback(
     (location: { lat: number; lng: number }) => {
-      setSelectedReport(null);
-      setSearchLocation(location);
+      if (selectedReport) {
+        setSelectedReport(null);
+        return;
+      }
+      if (routeState) {
+        setRouteDetailsOpen(false);
+        return;
+      }
+
+      cancelRoute();
+      const point = placeFromCoordinates(location);
+      setPlace({ ...point, name: copy.droppedPin, detail: point.name });
+      reverseLookupRef.current?.abort();
+      const controller = new AbortController();
+      reverseLookupRef.current = controller;
+      reverseGeocode(location, language, controller.signal)
+        .then((nearest) => {
+          if (!nearest || controller.signal.aborted) return;
+          // Keep the exact point tapped; only the name comes from the lookup.
+          setPlace({ ...point, name: nearest.name, detail: nearest.detail });
+        })
+        .catch(() => undefined);
     },
-    [],
+    [selectedReport, routeState, cancelRoute, copy, language],
   );
+
+  function handlePlaceSelect(next: Place, withRoute: boolean) {
+    reverseLookupRef.current?.abort();
+    cancelRoute();
+    setSelectedReport(null);
+    if (!isWithinTunisia(next)) {
+      setPlace(null);
+      setRouteError(copy.outsideTunisia);
+      return;
+    }
+    setPlace(next);
+    setSearchLocation({
+      lat: next.lat,
+      lng: next.lng,
+      zoom: PLACE_ZOOM[next.kind],
+    });
+    if (withRoute) void planRoute(next, routeStart);
+  }
+
+  function handlePlaceClose() {
+    reverseLookupRef.current?.abort();
+    cancelRoute();
+    setPlace(null);
+  }
 
   const handleHazardSelect = useCallback((report: ReportDto) => {
     setSelectedReport(report);
@@ -377,8 +418,13 @@ export default function MapPage() {
         <MapView
           reports={reports}
           userLocation={userLocation}
+          initialCenter={savedLocation}
+          onLocateRequest={requestLocation}
+          placePin={routeState ? null : place}
           searchLocation={searchLocation}
           onMapClick={handleMapClick}
+          onMapDrag={handleMapDrag}
+          onRouteSelect={handleRouteSelect}
           onReportSelect={handleReportSelect}
           onBoundsChange={setReportBounds}
           routes={routeState?.routes}
@@ -399,8 +445,8 @@ export default function MapPage() {
         {locationPromptOpen && (
           <LocationPrompt
             copy={copy}
-            requesting={locationRequesting}
-            onAllow={handleAllowLocation}
+            requesting={locationStatus === "requesting"}
+            onAllow={requestLocation}
             onClose={() => setLocationPromptOpen(false)}
           />
         )}
@@ -409,12 +455,17 @@ export default function MapPage() {
           <SearchRouteBar
             language={language}
             copy={copy}
-            userLocation={userLocation}
             searchBias={searchBias}
-            routeState={routeState}
-            onRouteStateChange={setRouteState}
+            place={place}
+            routeActive={routeState !== null}
+            routeLoading={routeLoading}
+            routeError={routeError}
             onPlaceSelect={handlePlaceSelect}
-            onNeedLocation={() => setLocationPromptOpen(true)}
+            onClear={handlePlaceClose}
+            onRouteRequest={(destination) =>
+              void planRoute(destination, routeStart)
+            }
+            onRouteClose={cancelRoute}
             filtersOpen={filtersOpen}
             onFiltersToggle={() => setFiltersOpen((v) => !v)}
             filterCount={
@@ -422,6 +473,45 @@ export default function MapPage() {
               (reportSeverityFilter !== "all" ? 1 : 0)
             }
           />
+
+          {routeStart && !routeState && (
+            <div className="flex items-center gap-2 rounded-[14px] bg-white py-1 pe-1 ps-3 text-[14px] text-[#0F283C] shadow-[0_2px_10px_rgb(15_40_60/18%)]">
+              <span className="min-w-0 flex-1 truncate">
+                {copy.routeStart} : <strong>{routeStart.name}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => setRouteStart(null)}
+                aria-label={copy.clearStart}
+                title={copy.clearStart}
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-[10px] text-[#4B5B68]"
+              >
+                <svg
+                  aria-hidden="true"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                >
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          )}
+
+          {pendingDestination &&
+            locationStatus !== "requesting" &&
+            !locationPromptOpen && (
+              <p
+                role="status"
+                className="rounded-[14px] bg-[#FFF4D6] px-3 py-2.5 text-[14px] font-semibold text-[#0F283C] shadow-[0_2px_10px_rgb(15_40_60/18%)]"
+              >
+                {copy.chooseStart}
+              </p>
+            )}
 
           {filtersOpen && !isMobile && (
             <div id="map-filters" className="filter-popover">
@@ -442,10 +532,10 @@ export default function MapPage() {
 
         <div className="pointer-events-none absolute bottom-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] left-3 right-3 z-[1200] flex flex-col gap-2.5">
           {/* Stays mounted while hidden so it keeps the browser's install event. */}
-          <div className={routeState ? "hidden" : "contents"}>
+          <div className={routeState || place ? "hidden" : "contents"}>
             <InstallPrompt copy={copy} />
           </div>
-          {!reportFormOpen && !selectedReport && !routeState && (
+          {!reportFormOpen && !selectedReport && !routeState && !place && (
             <button
               type="button"
               onClick={handleReportButtonClick}
@@ -468,7 +558,7 @@ export default function MapPage() {
               {copy.reportShort}
             </button>
           )}
-          {!routeState && (
+          {!routeState && !place && (
             <div
               className="pointer-events-auto rounded-[14px] bg-white p-2.5 shadow-[0_2px_10px_rgb(15_40_60/18%)]"
               aria-label={copy.severity}
@@ -524,16 +614,34 @@ export default function MapPage() {
           </span>
         </div>
 
+        {place && !routeState && !selectedReport && (
+          <PlaceCard
+            place={place}
+            copy={copy}
+            routeLoading={routeLoading}
+            waitingForStart={
+              pendingDestination !== null &&
+              pendingDestination.placeId !== place.placeId
+            }
+            onDirections={() => void planRoute(place, routeStart)}
+            onStartHere={() => handleStartHere(place)}
+            onClose={() => {
+              setPendingDestination(null);
+              handlePlaceClose();
+            }}
+          />
+        )}
+
         {routeState && (
           <RouteSheet
             routeState={routeState}
             language={language}
             copy={copy}
-            onClose={() => setRouteState(null)}
+            onClose={cancelRoute}
             onHazardSelect={handleHazardSelect}
-            onRouteIndexChange={(index) =>
-              setRouteState({ ...routeState, selectedIndex: index })
-            }
+            onRouteIndexChange={handleRouteSelect}
+            expanded={routeDetailsOpen}
+            onExpandedChange={setRouteDetailsOpen}
           />
         )}
 
@@ -596,7 +704,13 @@ export default function MapPage() {
             language={language}
             copy={copy}
             onClose={() => setSelectedReport(null)}
-            onUpdated={setSelectedReport}
+            onUpdated={(updated) => {
+              setSelectedReport(updated);
+              // A cleared hazard changes the score of the trip on screen.
+              if (updated.status === "resolved" && routeState && place) {
+                void planRoute(place, routeStart);
+              }
+            }}
             onToast={setActionMessage}
           />
         )}
@@ -662,11 +776,16 @@ export default function MapPage() {
           </div>
         )}
 
-        {!isLoading && !isError && reports.length === 0 && (
-          <div className="pointer-events-none absolute left-4 right-4 top-[18.5rem] z-[1000] mx-auto max-w-sm rounded-[18px] bg-white p-4 text-center shadow-[0_4px_20px_rgb(15_40_60/20%)] md:top-[13rem]">
-            <p className="text-[15px] text-[#4B5B68]">{copy.emptyReports}</p>
-          </div>
-        )}
+        {!isLoading &&
+          !isError &&
+          reports.length === 0 &&
+          !routeState &&
+          !routeLoading &&
+          !place && (
+            <div className="pointer-events-none absolute left-4 right-4 top-[18.5rem] z-[1000] mx-auto max-w-sm rounded-[18px] bg-white p-4 text-center shadow-[0_4px_20px_rgb(15_40_60/20%)] md:top-[13rem]">
+              <p className="text-[15px] text-[#4B5B68]">{copy.emptyReports}</p>
+            </div>
+          )}
       </div>
 
       {moderationOpen && (

@@ -28,6 +28,9 @@ export interface ReportFilters {
   severity?: ReportSeverity;
 }
 
+/** No drivable road reaches one of the two points. */
+export class NoRouteError extends Error {}
+
 export async function calculateRouteRisk(
   input: RouteRiskRequest,
 ): Promise<RouteRiskDto> {
@@ -35,19 +38,14 @@ export async function calculateRouteRisk(
     Object.entries(input).map(([key, value]) => [key, String(value)]),
   );
   const response = await fetch(`${API_BASE_URL}/api/routes/risk?${query}`, {
-    signal: AbortSignal.timeout(12_000),
+    signal: AbortSignal.timeout(22_000),
   });
+  if (response.status === 404) throw new NoRouteError("No road found");
   if (!response.ok) {
     const errorBody = await response.json().catch(() => null);
     throw new Error(errorBody?.error ?? "Unable to calculate route");
   }
   return response.json() as Promise<RouteRiskDto>;
-}
-
-export function googleMapsDirectionsUrl(input: RouteRiskRequest): string {
-  const origin = `${input.originLat},${input.originLng}`;
-  const destination = `${input.destinationLat},${input.destinationLng}`;
-  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&travelmode=driving`;
 }
 
 function getDeviceToken() {

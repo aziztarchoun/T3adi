@@ -184,6 +184,26 @@ export const translations = {
     chooseSeverityHint: "اختر مستوى الخطورة",
     votePrompt: "تعدّيت من هنا؟",
     confidenceHelp: "تنقص الثقة مع الوقت إذا لم يؤكّد أحد البلاغ.",
+    routeDetails: "التفاصيل",
+    googleMapsStopsHint:
+      "يفتح Google Maps الطريق المختار نفسه. النقاط الوسطى موجودة لتثبيت المسار فقط.",
+    startFromHere: "انطلق من هنا",
+    droppedPin: "مكان محدد على الخريطة",
+    routeStart: "الانطلاق",
+    clearStart: "استعمال موقعي للانطلاق",
+    clearSearch: "مسح البحث",
+    recentSearches: "عمليات البحث الأخيرة",
+    searchUnavailable: "البحث غير متاح حاليًا. أعد المحاولة بعد قليل.",
+    linkError:
+      "لم نجد المكان في هذا الرابط. ابحث عنه بالاسم أو الصق الإحداثيات.",
+    outsideTunisia: "هذا المكان خارج تونس.",
+    routeNoRoad: "لا يوجد طريق يصل إلى هذا المكان. اختر نقطة أقرب إلى طريق.",
+    chooseStart:
+      "اختر نقطة الانطلاق على الخريطة أو في البحث، ثم اضغط «انطلق من هنا».",
+    locationDenied: "الموقع محظور. اسمح به في إعدادات المتصفح لهذا الموقع.",
+    locationUnavailable: "تعذر تحديد موقعك. فعّل GPS وأعد المحاولة.",
+    locationInsecure: "المتصفح يحتاج إلى اتصال HTTPS لمشاركة موقعك.",
+    locationOutside: "أنت خارج تونس، لذلك لا يمكن استعمال موقعك.",
     installApp: "تثبيت التطبيق",
     installAction: "تثبيت",
     installBannerText: "أضفه لشاشة البداية للوصول السريع",
@@ -364,6 +384,30 @@ export const translations = {
     votePrompt: "Vous êtes passé par là ?",
     confidenceHelp:
       "La confiance baisse avec le temps sans nouvelle confirmation.",
+    routeDetails: "Détails",
+    googleMapsStopsHint:
+      "Google Maps suit l'itinéraire choisi. Les étapes ajoutées servent seulement à garder le même trajet.",
+    startFromHere: "Partir d'ici",
+    droppedPin: "Point sur la carte",
+    routeStart: "Départ",
+    clearStart: "Partir de ma position",
+    clearSearch: "Effacer la recherche",
+    recentSearches: "Recherches récentes",
+    searchUnavailable: "Recherche indisponible. Réessayez dans un instant.",
+    linkError:
+      "Lieu introuvable dans ce lien. Cherchez son nom ou collez ses coordonnées.",
+    outsideTunisia: "Ce lieu est hors de Tunisie.",
+    routeNoRoad:
+      "Aucune route n'atteint ce lieu. Choisissez un point plus proche d'une route.",
+    chooseStart:
+      "Choisissez le départ sur la carte ou dans la recherche, puis touchez « Partir d'ici ».",
+    locationDenied:
+      "Localisation bloquée. Autorisez-la dans les réglages du navigateur pour ce site.",
+    locationUnavailable: "Position introuvable. Activez le GPS et réessayez.",
+    locationInsecure:
+      "Le navigateur exige une connexion HTTPS pour partager votre position.",
+    locationOutside:
+      "Vous êtes hors de Tunisie, votre position ne peut pas être utilisée.",
     installApp: "Installer l'application",
     installAction: "Installer",
     installBannerText: "Accès rapide depuis votre écran d'accueil",
@@ -541,6 +585,28 @@ export const translations = {
     chooseSeverityHint: "Choose the severity",
     votePrompt: "Have you passed here?",
     confidenceHelp: "Confidence drops over time without new confirmations.",
+    routeDetails: "Details",
+    googleMapsStopsHint:
+      "Google Maps follows the route you chose. The added stops are only there to keep the same path.",
+    startFromHere: "Start from here",
+    droppedPin: "Point on the map",
+    routeStart: "Start",
+    clearStart: "Start from my location",
+    clearSearch: "Clear search",
+    recentSearches: "Recent searches",
+    searchUnavailable: "Search is unavailable. Try again in a moment.",
+    linkError:
+      "No place found in this link. Search by name or paste its coordinates.",
+    outsideTunisia: "This place is outside Tunisia.",
+    routeNoRoad: "No road reaches this place. Choose a point closer to a road.",
+    chooseStart:
+      "Choose a start on the map or in search, then tap “Start from here”.",
+    locationDenied:
+      "Location is blocked. Allow it for this site in your browser settings.",
+    locationUnavailable: "Location not found. Turn on GPS and try again.",
+    locationInsecure:
+      "The browser needs an HTTPS connection to share your location.",
+    locationOutside: "You are outside Tunisia, so your location can't be used.",
     installApp: "Install app",
     installAction: "Install",
     installBannerText: "Add to your home screen for quick access",
