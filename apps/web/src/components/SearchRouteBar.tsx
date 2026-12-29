@@ -1,12 +1,10 @@
+import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type {
-  ReportDto,
-  RouteOptionDto,
-  RouteRiskRequest,
-} from "@road-safety-map/shared";
-import { calculateRouteRisk, googleMapsDirectionsUrl } from "../api/reports";
+import type { RouteOptionDto, RouteRiskRequest } from "@road-safety-map/shared";
+import { calculateRouteRisk } from "../api/reports";
 import { searchPlaces, type SearchSuggestion } from "../api/search";
 import type { Language, Translation } from "../i18n";
+import { useIsMobile } from "../hooks/useIsMobile";
 import { parseGoogleMapsCoordinates } from "../utils/googleMaps";
 
 export interface RouteSelection {
@@ -23,21 +21,11 @@ interface SearchRouteBarProps {
   routeState: RouteSelection | null;
   onRouteStateChange: (state: RouteSelection | null) => void;
   onPlaceSelect: (location: { lat: number; lng: number }) => void;
-  onHazardSelect: (report: ReportDto) => void;
   onNeedLocation?: () => void;
+  filtersOpen?: boolean;
+  onFiltersToggle?: () => void;
+  filterCount?: number;
 }
-
-const riskBadgeClass: Record<RouteOptionDto["riskLabel"], string> = {
-  low: "bg-emerald-100 text-emerald-800",
-  moderate: "bg-amber-100 text-amber-900",
-  high: "bg-red-100 text-red-800",
-};
-
-const verdictClass: Record<RouteOptionDto["riskLabel"], string> = {
-  low: "border-emerald-200 bg-emerald-50 text-emerald-950",
-  moderate: "border-amber-200 bg-amber-50 text-amber-950",
-  high: "border-red-200 bg-red-50 text-red-950",
-};
 
 function dedupeAndSortByDistance(results: SearchSuggestion[]) {
   const seen = new Set<string>();
@@ -63,8 +51,10 @@ export default function SearchRouteBar({
   routeState,
   onRouteStateChange,
   onPlaceSelect,
-  onHazardSelect,
   onNeedLocation,
+  filtersOpen = false,
+  onFiltersToggle,
+  filterCount = 0,
 }: SearchRouteBarProps) {
   const [query, setQuery] = useState("");
   const [selectedDestination, setSelectedDestination] =
@@ -77,39 +67,15 @@ export default function SearchRouteBar({
   const [searchError, setSearchError] = useState(false);
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeError, setRouteError] = useState(false);
-  const [explanationOpen, setExplanationOpen] = useState(false);
+  const [routeMode, setRouteMode] = useState(false);
   const skipSuggestionFetchRef = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const isMobile = useIsMobile();
 
   const bias = searchBias ?? userLocation;
   const biasLat = bias?.lat ?? null;
   const biasLng = bias?.lng ?? null;
-
-  const riskLabels = {
-    low: copy.routeRiskLow,
-    moderate: copy.routeRiskModerate,
-    high: copy.routeRiskHigh,
-  };
-  const verdictLabels = {
-    low: copy.routeVerdictClear,
-    moderate: copy.routeVerdictCaution,
-    high: copy.routeVerdictHigh,
-  };
-
-  function formatDuration(seconds: number) {
-    const minutes = Math.max(1, Math.round(seconds / 60));
-    if (minutes < 60) return `${minutes} ${copy.routeMinutesShort}`;
-    const hours = Math.floor(minutes / 60);
-    const rest = minutes % 60;
-    return rest > 0
-      ? `${hours} ${copy.routeHoursShort} ${rest} ${copy.routeMinutesShort}`
-      : `${hours} ${copy.routeHoursShort}`;
-  }
-
-  function formatDistance(meters: number) {
-    if (meters < 1000) return `${Math.round(meters)} m`;
-    return `${(meters / 1000).toFixed(1)} ${copy.routeKmUnit}`;
-  }
 
   function formatSuggestionDistance(distanceKm: number) {
     if (distanceKm < 1) return `${Math.round(distanceKm * 1000)} m`;
@@ -179,7 +145,7 @@ export default function SearchRouteBar({
     };
   }, [language, query, suggestionRefreshToken, biasLat, biasLng]);
 
-  function selectPlace(suggestion: SearchSuggestion) {
+  function selectPlace(suggestion: SearchSuggestion, autoRoute = false) {
     skipSuggestionFetchRef.current = true;
     setQuery(suggestion.name);
     setSelectedDestination(suggestion);
@@ -189,6 +155,27 @@ export default function SearchRouteBar({
     setRouteError(false);
     if (routeState) onRouteStateChange(null);
     onPlaceSelect({ lat: suggestion.lat, lng: suggestion.lng });
+    if (autoRoute || routeMode) {
+      void runRoute(suggestion);
+    }
+  }
+
+  function handleRouteToggle() {
+    if (routeState) {
+      onRouteStateChange(null);
+      setRouteMode(false);
+      return;
+    }
+    if (routeMode) {
+      setRouteMode(false);
+      return;
+    }
+    setRouteMode(true);
+    if (selectedDestination) {
+      void runRoute(selectedDestination);
+      return;
+    }
+    inputRef.current?.focus();
   }
 
   async function runRoute(destination: SearchSuggestion) {
@@ -212,7 +199,6 @@ export default function SearchRouteBar({
         onRouteStateChange(null);
         return;
       }
-      setExplanationOpen(false);
       onRouteStateChange({
         request,
         routes: response.routes,
@@ -231,9 +217,8 @@ export default function SearchRouteBar({
     const trimmed = query.trim();
     if (!trimmed) return;
 
-    // The destination is already selected: go straight to directions.
     if (selectedDestination && trimmed === selectedDestination.name) {
-      void runRoute(selectedDestination);
+      if (routeMode && !routeState) void runRoute(selectedDestination);
       return;
     }
 
@@ -278,130 +263,185 @@ export default function SearchRouteBar({
     }
   }
 
-  function getRecommendationReason(): string | null {
-    if (
-      !routeState ||
-      routeState.routes.length <= 1 ||
-      !recommendedRoute ||
-      !fastestRoute
-    ) {
-      return null;
-    }
-    if (recommendedRoute.durationSeconds <= fastestRoute.durationSeconds) {
-      return copy.routeRecommendFastest;
-    }
-    const recommendedHazardIds = new Set(
-      recommendedRoute.hazards.map((hazard) => hazard.report.id),
-    );
-    const avoidedCount = fastestRoute.hazards.filter(
-      (hazard) => !recommendedHazardIds.has(hazard.report.id),
-    ).length;
-    const extraSeconds =
-      recommendedRoute.durationSeconds - fastestRoute.durationSeconds;
-    const extraTime =
-      extraSeconds <= 0
-        ? copy.routeRecommendSameTime
-        : `+${formatDuration(extraSeconds)}`;
-    if (avoidedCount <= 0) {
-      return copy.routeRecommendSaferGeneric.replace("{time}", extraTime);
-    }
-    if (avoidedCount === 1) {
-      return copy.routeRecommendSaferOne.replace("{time}", extraTime);
-    }
-    return copy.routeRecommendSaferMany
-      .replace("{count}", String(avoidedCount))
-      .replace("{time}", extraTime);
-  }
-
-  const selectedRoute = routeState
-    ? (routeState.routes[routeState.selectedIndex] ?? routeState.routes[0])
-    : null;
-  const recommendedRoute = routeState?.routes[0] ?? null;
-  const fastestRoute = routeState?.routes.reduce<RouteOptionDto | null>(
-    (fastest, route) =>
-      !fastest || route.durationSeconds < fastest.durationSeconds
-        ? route
-        : fastest,
-    null,
-  );
-  const recommendationReason = getRecommendationReason();
-  const submitLabel =
-    routeLoading || isSearching
-      ? copy.searching
-      : selectedDestination
-        ? copy.directions
-        : copy.searchSubmit;
+  const isRouteModeOn = routeMode || Boolean(routeState);
+  const routeToggleLabel = routeState
+    ? copy.routeToggleActive
+    : copy.routeToggle;
 
   return (
     <>
       <form
         ref={formRef}
         onSubmit={handleSubmit}
-        className="search-shell flex gap-2"
+        className="search-shell flex items-stretch gap-2"
         role="search"
       >
         <label className="sr-only" htmlFor="map-search">
           {copy.search}
         </label>
-        <input
-          id="map-search"
-          value={query}
-          onChange={(event) => {
-            const nextValue = event.target.value;
-            setQuery(nextValue);
-            if (
-              selectedDestination &&
-              nextValue.trim() !== selectedDestination.name
-            ) {
-              setSelectedDestination(null);
+
+        <div className="search-pill">
+          <button
+            type="submit"
+            disabled={isSearching || !query.trim()}
+            aria-label={copy.searchSubmit}
+            className="search-submit-btn shrink-0"
+          >
+            {isSearching ? (
+              <svg
+                aria-hidden="true"
+                className="h-5 w-5 animate-spin"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48 2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48 2.83-2.83" />
+              </svg>
+            ) : (
+              <svg
+                aria-hidden="true"
+                className="h-[1.375rem] w-[1.375rem]"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              >
+                <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM16 16l4.5 4.5" />
+              </svg>
+            )}
+          </button>
+
+          <input
+            ref={inputRef}
+            id="map-search"
+            value={query}
+            onChange={(event) => {
+              const nextValue = event.target.value;
+              setQuery(nextValue);
+              if (
+                selectedDestination &&
+                nextValue.trim() !== selectedDestination.name
+              ) {
+                setSelectedDestination(null);
+              }
+            }}
+            onFocus={() => {
+              if (query.trim().length >= 2) {
+                setSearchError(false);
+                setSuggestionRefreshToken((current) => current + 1);
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowDown" && suggestions.length > 0) {
+                event.preventDefault();
+                setActiveSuggestionIndex((index) =>
+                  Math.min(index + 1, suggestions.length - 1),
+                );
+              } else if (event.key === "ArrowUp" && suggestions.length > 0) {
+                event.preventDefault();
+                setActiveSuggestionIndex((index) => Math.max(index - 1, 0));
+              } else if (event.key === "Enter" && activeSuggestionIndex >= 0) {
+                event.preventDefault();
+                const suggestion = suggestions[activeSuggestionIndex];
+                if (suggestion) selectPlace(suggestion);
+              } else if (event.key === "Escape") {
+                setSuggestions([]);
+                setActiveSuggestionIndex(-1);
+              }
+            }}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={suggestions.length > 0 || isSuggesting}
+            aria-controls="map-search-suggestions"
+            aria-activedescendant={
+              activeSuggestionIndex >= 0
+                ? `map-search-suggestion-${activeSuggestionIndex}`
+                : undefined
             }
-          }}
-          onFocus={() => {
-            if (query.trim().length >= 2) {
-              setSearchError(false);
-              setSuggestionRefreshToken((current) => current + 1);
+            aria-busy={isSuggesting}
+            placeholder={
+              isRouteModeOn
+                ? copy.routeSearchPlaceholder
+                : copy.searchPlaceholder
             }
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "ArrowDown" && suggestions.length > 0) {
-              event.preventDefault();
-              setActiveSuggestionIndex((index) =>
-                Math.min(index + 1, suggestions.length - 1),
-              );
-            } else if (event.key === "ArrowUp" && suggestions.length > 0) {
-              event.preventDefault();
-              setActiveSuggestionIndex((index) => Math.max(index - 1, 0));
-            } else if (event.key === "Enter" && activeSuggestionIndex >= 0) {
-              event.preventDefault();
-              const suggestion = suggestions[activeSuggestionIndex];
-              if (suggestion) selectPlace(suggestion);
-            } else if (event.key === "Escape") {
-              setSuggestions([]);
-              setActiveSuggestionIndex(-1);
-            }
-          }}
-          role="combobox"
-          aria-autocomplete="list"
-          aria-expanded={suggestions.length > 0 || isSuggesting}
-          aria-controls="map-search-suggestions"
-          aria-activedescendant={
-            activeSuggestionIndex >= 0
-              ? `map-search-suggestion-${activeSuggestionIndex}`
-              : undefined
-          }
-          aria-busy={isSuggesting}
-          placeholder={copy.searchPlaceholder}
-          className="min-h-12 min-w-0 flex-1 rounded-2xl border border-white/70 bg-white px-4 text-base text-slate-900 shadow-[0_10px_30px_rgba(15,40,60,0.16)] outline-none placeholder:text-slate-500 focus:ring-2 focus:ring-[#03AB82]"
-        />
+            className="search-input"
+          />
+
+          <button
+            type="button"
+            onClick={onFiltersToggle}
+            aria-label={copy.filters}
+            aria-expanded={filtersOpen}
+            className="search-filter-btn"
+          >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M4 7h16M7 12h10M10 17h4" />
+            </svg>
+            {filterCount > 0 && (
+              <span className="filter-toggle-badge">{filterCount}</span>
+            )}
+          </button>
+        </div>
+
         <button
-          type="submit"
-          disabled={isSearching || routeLoading || !query.trim()}
-          className="min-h-12 shrink-0 rounded-2xl bg-[#0F283C] px-4 text-sm font-bold text-white shadow-[0_10px_30px_rgba(15,40,60,0.2)] transition-all hover:-translate-y-0.5 hover:bg-[#173B55] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#03AB82] disabled:cursor-not-allowed disabled:opacity-60"
+          type="button"
+          onClick={handleRouteToggle}
+          aria-label={routeToggleLabel}
+          aria-pressed={isRouteModeOn}
+          disabled={routeLoading}
+          className={`route-mode-toggle shrink-0 ${isRouteModeOn ? "is-active" : ""}`}
         >
-          {submitLabel}
+          {routeLoading ? (
+            <svg
+              aria-hidden="true"
+              className="h-5 w-5 animate-spin"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48 2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48 2.83-2.83" />
+            </svg>
+          ) : routeState ? (
+            <svg
+              aria-hidden="true"
+              className="h-5 w-5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+            >
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          ) : (
+            <svg
+              aria-hidden="true"
+              className="h-5 w-5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M6 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM18 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM8 19h7a4 4 0 0 0 0-8H9a4 4 0 0 1 0-8h7" />
+            </svg>
+          )}
         </button>
 
-        {(isSuggesting || suggestions.length > 0) && (
+        {!isMobile && (isSuggesting || suggestions.length > 0) && (
           <div
             id="map-search-suggestions"
             role="listbox"
@@ -444,6 +484,75 @@ export default function SearchRouteBar({
             ))}
           </div>
         )}
+
+        {isMobile &&
+          (isSuggesting || suggestions.length > 0) &&
+          createPortal(
+            <div
+              id="map-search-suggestions"
+              role="listbox"
+              className="fixed left-0 right-0 bottom-0 z-[1800] flex flex-col overflow-hidden bg-white"
+              style={{ top: "calc(4rem + 0.75rem + 3.25rem + 0.25rem)" }}
+            >
+              <div className="flex-1 overflow-y-auto overscroll-contain">
+                {isSuggesting && (
+                  <p
+                    aria-live="polite"
+                    className="border-b border-[#E9EEF0] px-4 py-3 text-[13px] text-[#4B5B68]"
+                  >
+                    {copy.searching}
+                  </p>
+                )}
+                {suggestions.map((suggestion, index) => (
+                  <div
+                    key={suggestion.placeId}
+                    id={`map-search-suggestion-${index}`}
+                    role="option"
+                    aria-selected={activeSuggestionIndex === index}
+                    className={`search-suggestion-item ${
+                      activeSuggestionIndex === index ? "is-active" : ""
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => selectPlace(suggestion)}
+                      className="search-suggestion-name flex min-h-[56px] w-full items-center gap-3 border-b border-[#E9EEF0] px-4 py-2 text-start"
+                    >
+                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#F1F4F5] text-[#4B5B68]">
+                        <svg
+                          aria-hidden="true"
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M12 2C8.1 2 5 5.1 5 9c0 5.3 7 13 7 13s7-7.7 7-13c0-3.9-3.1-7-7-7Z" />
+                          <circle cx="12" cy="9" r="2.5" />
+                        </svg>
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-[15px] font-medium text-[#0F283C]">
+                        {suggestion.name}
+                      </span>
+                      {suggestion.distanceKm !== null && (
+                        <span className="shrink-0 text-[13px] text-[#4B5B68]">
+                          {formatSuggestionDistance(suggestion.distanceKm)}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <div className="shrink-0 mx-4 my-3 rounded-[14px] bg-[#F1F4F5] px-3 py-2.5 text-[13px] text-[#4B5B68]">
+                {copy.pasteLinkHint}
+              </div>
+            </div>,
+            document.body,
+          )}
       </form>
 
       {searchError && (
@@ -465,148 +574,6 @@ export default function SearchRouteBar({
           }`}
         >
           {routeError ? copy.routeError : copy.routeLoading}
-        </div>
-      )}
-
-      {routeState && selectedRoute && (
-        <div className="route-result-panel rounded-[24px] bg-white/95 p-3 shadow-xl ring-1 ring-slate-200">
-          <div className="mb-2 flex items-start justify-between gap-2">
-            <div
-              className={`flex-1 rounded-xl border px-3 py-2 text-sm font-bold ${verdictClass[selectedRoute.riskLabel]}`}
-              role="status"
-            >
-              {verdictLabels[selectedRoute.riskLabel]}
-              <span className="mt-0.5 block text-xs font-medium opacity-80">
-                {formatDuration(selectedRoute.durationSeconds)} ·{" "}
-                {formatDistance(selectedRoute.distanceMeters)}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => onRouteStateChange(null)}
-              aria-label={copy.close}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#03ab82]"
-            >
-              <span aria-hidden="true">✕</span>
-            </button>
-          </div>
-
-          {recommendationReason && (
-            <p className="mb-2 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900">
-              {recommendationReason}
-            </p>
-          )}
-
-          {routeState.routes.length > 1 && (
-            <div
-              className="grid gap-1.5"
-              role="radiogroup"
-              aria-label={copy.routeAlternatives}
-            >
-              {routeState.routes.map((routeOption, index) => {
-                const selected = index === routeState.selectedIndex;
-                return (
-                  <button
-                    key={index}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    onClick={() =>
-                      onRouteStateChange({
-                        ...routeState,
-                        selectedIndex: index,
-                      })
-                    }
-                    className={`flex min-h-11 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-start text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#03ab82] ${
-                      selected
-                        ? "border-[#03ab82] bg-[#eef8f5] shadow-sm ring-1 ring-[#03ab82]"
-                        : "border-slate-200 bg-white hover:bg-slate-50"
-                    }`}
-                  >
-                    <span className="min-w-0">
-                      <span className="block font-bold text-slate-900">
-                        {index === 0
-                          ? copy.routeRecommended
-                          : `${copy.routeAlternative} ${index}`}
-                      </span>
-                      <span className="text-slate-600">
-                        {formatDuration(routeOption.durationSeconds)} ·{" "}
-                        {formatDistance(routeOption.distanceMeters)}
-                      </span>
-                    </span>
-                    <span
-                      className={`shrink-0 rounded-full px-2 py-0.5 font-bold ${riskBadgeClass[routeOption.riskLabel]}`}
-                    >
-                      {riskLabels[routeOption.riskLabel]} ·{" "}
-                      {routeOption.riskScore}/100
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          <div className="mt-2 rounded-xl bg-slate-50 p-3 text-sm">
-            {selectedRoute.hazards.length > 0 ? (
-              <>
-                <p className="text-xs text-slate-600">
-                  {selectedRoute.riskLabel === "low"
-                    ? copy.routeAdvisoryLow
-                    : copy.routeAdvisoryHazards}
-                </p>
-                <ul className="mt-2 max-h-44 space-y-2 overflow-y-auto">
-                  {selectedRoute.hazards.map((hazard) => (
-                    <li key={hazard.report.id}>
-                      <button
-                        type="button"
-                        onClick={() => onHazardSelect(hazard.report)}
-                        className="w-full rounded-lg border border-slate-200 bg-white p-2 text-start transition hover:border-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
-                      >
-                        <span className="font-semibold text-slate-900">
-                          {copy.type[hazard.report.type]} ·{" "}
-                          {copy.severityLabel[hazard.report.severity]}
-                        </span>
-                        <span className="mt-0.5 block text-xs text-slate-600">
-                          {copy.routeHazardDistance}:{" "}
-                          {Math.round(hazard.distanceMeters)} m ·{" "}
-                          {copy.routeHazardAge}:{" "}
-                          {new Intl.DateTimeFormat(language, {
-                            dateStyle: "medium",
-                            timeStyle: "short",
-                          }).format(new Date(hazard.report.createdAt))}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : (
-              <p className="font-semibold text-emerald-700">
-                {copy.routeNoHazards}
-              </p>
-            )}
-            <button
-              type="button"
-              aria-expanded={explanationOpen}
-              onClick={() => setExplanationOpen((value) => !value)}
-              className="mt-2 text-start text-xs font-semibold text-slate-700 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
-            >
-              {copy.routeScoreHelp}
-            </button>
-            {explanationOpen && (
-              <p className="mt-1 text-xs leading-5 text-slate-600">
-                {copy.routeScoreHelpText}
-              </p>
-            )}
-            <a
-              className="mt-2 inline-block font-bold text-slate-900 underline"
-              href={googleMapsDirectionsUrl(routeState.request)}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {copy.openGoogleMaps}
-            </a>
-          </div>
         </div>
       )}
     </>

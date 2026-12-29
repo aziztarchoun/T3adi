@@ -20,10 +20,23 @@ const TUNISIA_MAX_BOUNDS: [[number, number], [number, number]] = [
 // not a server secret. When no key is set, fall back to the free
 // OpenFreeMap vector style so the app still works out of the box.
 const MAPTILER_KEY = import.meta.env.VITE_MAPTILER_KEY;
+const WEB_BASE_URL =
+  (
+    import.meta as ImportMeta & {
+      env?: Record<string, string | undefined>;
+    }
+  ).env?.BASE_URL ?? "/";
+// dataviz = clean, desaturated base built for data overlays.
+// positron = Carto-inspired minimal style for the no-key / fallback case.
+const FALLBACK_STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
 const STYLE_URL = MAPTILER_KEY
-  ? `https://api.maptiler.com/maps/streets-v2/style.json?key=${MAPTILER_KEY}`
-  : "https://tiles.openfreemap.org/styles/liberty";
-const LABEL_FONT = "Noto Sans Bold";
+  ? `https://api.maptiler.com/maps/dataviz/style.json?key=${MAPTILER_KEY}`
+  : FALLBACK_STYLE_URL;
+const LABEL_FONTS = [
+  "Noto Sans Bold",
+  "Open Sans Bold",
+  "Arial Unicode MS Bold",
+];
 
 const routeColors: Record<RouteOptionDto["riskLabel"], string> = {
   low: "#16a34a",
@@ -35,22 +48,51 @@ function markerColor(report: ReportDto): string {
   if (report.status === "resolved") return "#22c55e";
   if (report.severity === "blocked") return "#111827";
   if (report.severity === "dangerous") return "#dc2626";
-  if (report.severity === "caution") return "#facc15";
+  if (report.severity === "caution") return "#FBB615";
   return "#16a34a";
+}
+
+function iconName(report: ReportDto): string {
+  if (report.status === "resolved") return `safe-${report.type}`;
+  return `${report.severity}-${report.type}`;
+}
+
+async function loadMarkerImages(map: maplibregl.Map): Promise<void> {
+  const severities = ["safe", "caution", "dangerous", "blocked"];
+  const types = [
+    "flooding",
+    "pothole",
+    "blocked",
+    "accident_obstacle",
+    "other",
+  ];
+  await Promise.allSettled(
+    severities.flatMap((sev) =>
+      types.map(async (type) => {
+        const name = `${sev}-${type}`;
+        try {
+          const result = await map.loadImage(
+            `${WEB_BASE_URL}assets/markers/${name}.png`,
+          );
+          map.addImage(name, result.data, { pixelRatio: 4 });
+        } catch {
+          // image failed to load; feature will fall back to circle layer
+        }
+      }),
+    ),
+  );
 }
 
 interface MapViewProps {
   reports: ReportDto[];
   userLocation?: { lat: number; lng: number } | null;
-  draftLocation?: { lat: number; lng: number } | null;
-  onDraftLocationChange?: (location: { lat: number; lng: number }) => void;
-  onMapClick?: (location: { lat: number; lng: number }) => void;
+  onMapClick?: () => void;
   searchLocation?: { lat: number; lng: number } | null;
-  selectionPulse?: number;
   onReportSelect?: (report: ReportDto) => void;
   onBoundsChange?: (bounds: ReportBounds) => void;
   routes?: RouteOptionDto[] | null;
   selectedRouteIndex?: number;
+  highlightedPosition?: { lat: number; lng: number } | null;
   mapLabels: {
     mapControls: string;
     zoomIn: string;
@@ -65,6 +107,7 @@ const EMPTY_COLLECTION: FeatureCollection = {
 };
 
 function addMapLayers(map: maplibregl.Map) {
+  // ── Route sources ────────────────────────────────────────────────────────
   map.addSource("route-alternatives", {
     type: "geojson",
     data: EMPTY_COLLECTION,
@@ -75,13 +118,26 @@ function addMapLayers(map: maplibregl.Map) {
     source: "route-alternatives",
     layout: { "line-cap": "round", "line-join": "round" },
     paint: {
-      "line-color": "#64748b",
+      "line-color": "#9EB3C2",
       "line-width": 4,
-      "line-opacity": 0.6,
+      "line-opacity": 0.55,
     },
   });
 
   map.addSource("route-selected", { type: "geojson", data: EMPTY_COLLECTION });
+  // Soft glow behind the selected route so it lifts off the basemap
+  map.addLayer({
+    id: "route-selected-glow",
+    type: "line",
+    source: "route-selected",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: {
+      "line-color": ["get", "color"],
+      "line-width": 20,
+      "line-opacity": 0.1,
+      "line-blur": 8,
+    },
+  });
   map.addLayer({
     id: "route-selected-casing",
     type: "line",
@@ -89,8 +145,8 @@ function addMapLayers(map: maplibregl.Map) {
     layout: { "line-cap": "round", "line-join": "round" },
     paint: {
       "line-color": "#ffffff",
-      "line-width": 9,
-      "line-opacity": 0.9,
+      "line-width": 10,
+      "line-opacity": 1,
     },
   });
   map.addLayer({
@@ -100,10 +156,11 @@ function addMapLayers(map: maplibregl.Map) {
     layout: { "line-cap": "round", "line-join": "round" },
     paint: {
       "line-color": ["get", "color"],
-      "line-width": 5,
+      "line-width": 6,
     },
   });
 
+  // ── Report markers ────────────────────────────────────────────────────────
   map.addSource("reports", {
     type: "geojson",
     data: EMPTY_COLLECTION,
@@ -118,10 +175,10 @@ function addMapLayers(map: maplibregl.Map) {
     filter: ["has", "point_count"],
     paint: {
       "circle-color": "#0f283c",
-      "circle-radius": ["step", ["get", "point_count"], 14, 10, 18, 50, 22],
-      "circle-stroke-width": 2,
+      "circle-radius": ["step", ["get", "point_count"], 15, 10, 20, 50, 26],
+      "circle-stroke-width": 2.5,
       "circle-stroke-color": "#ffffff",
-      "circle-opacity": 0.92,
+      "circle-opacity": 0.95,
     },
   });
   map.addLayer({
@@ -131,22 +188,37 @@ function addMapLayers(map: maplibregl.Map) {
     filter: ["has", "point_count"],
     layout: {
       "text-field": ["get", "point_count_abbreviated"],
-      "text-font": [LABEL_FONT],
+      "text-font": LABEL_FONTS,
       "text-size": 12,
     },
     paint: { "text-color": "#ffffff" },
   });
   map.addLayer({
-    id: "reports-points",
+    id: "reports-points-bg",
     type: "circle",
     source: "reports",
     filter: ["!", ["has", "point_count"]],
     paint: {
       "circle-color": ["get", "color"],
-      "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 6, 16, 10],
-      "circle-stroke-width": 2,
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 7, 16, 11],
+      "circle-stroke-width": 2.5,
       "circle-stroke-color": "#ffffff",
-      "circle-opacity": 0.95,
+      "circle-opacity": 1,
+    },
+  });
+  map.addLayer({
+    id: "reports-points",
+    type: "symbol",
+    source: "reports",
+    filter: ["!", ["has", "point_count"]],
+    layout: {
+      "icon-image": ["get", "icon"],
+      "icon-size": 1,
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+    },
+    paint: {
+      "icon-opacity": ["get", "opacity"],
     },
   });
 }
@@ -154,15 +226,13 @@ function addMapLayers(map: maplibregl.Map) {
 export default memo(function MapView({
   reports,
   userLocation,
-  draftLocation,
-  onDraftLocationChange,
   onMapClick,
   searchLocation,
-  selectionPulse = 0,
   onReportSelect,
   onBoundsChange,
   routes,
   selectedRouteIndex = 0,
+  highlightedPosition,
   mapLabels,
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -171,13 +241,11 @@ export default memo(function MapView({
   const callbacksRef = useRef({
     onMapClick,
     onReportSelect,
-    onDraftLocationChange,
     onBoundsChange,
   });
   callbacksRef.current = {
     onMapClick,
     onReportSelect,
-    onDraftLocationChange,
     onBoundsChange,
   };
   const reportsByIdRef = useRef(new Map<string, ReportDto>());
@@ -185,8 +253,8 @@ export default memo(function MapView({
     reports.map((report) => [report.id, report]),
   );
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
-  const draftMarkerRef = useRef<maplibregl.Marker | null>(null);
   const endpointMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const highlightMarkerRef = useRef<maplibregl.Marker | null>(null);
 
   const routeIndex =
     routes && routes[selectedRouteIndex] ? selectedRouteIndex : 0;
@@ -210,9 +278,28 @@ export default memo(function MapView({
       // transparent patches (the container background) when the buffer is
       // cleared between frames or after a resize.
       canvasContextAttributes: { preserveDrawingBuffer: true },
-      attributionControl: { compact: true },
+      attributionControl: false,
     });
     mapRef.current = map;
+
+    // If the MapTiler key is domain-restricted, the style JSON returns 403
+    // before 'load' fires. Fall back to OpenFreeMap so the map stays
+    // functional when accessed from a LAN IP or unlisted origin.
+    let layersAdded = false;
+    let styleFallbackUsed = false;
+    map.on("error", (e) => {
+      const status = (e.error as { status?: number }).status;
+      if (
+        MAPTILER_KEY &&
+        !styleFallbackUsed &&
+        !layersAdded &&
+        status != null &&
+        status >= 400
+      ) {
+        styleFallbackUsed = true;
+        map.setStyle(FALLBACK_STYLE_URL);
+      }
+    });
 
     let moveTimeout: number | undefined;
 
@@ -253,7 +340,7 @@ export default memo(function MapView({
         return;
       }
       const reportFeature = map.queryRenderedFeatures(event.point, {
-        layers: ["reports-points"],
+        layers: ["reports-points", "reports-points-bg"],
       })[0];
       const reportId = reportFeature?.properties?.id;
       if (typeof reportId === "string") {
@@ -263,29 +350,33 @@ export default memo(function MapView({
           return;
         }
       }
-      callbacksRef.current.onMapClick?.({
-        lat: event.lngLat.lat,
-        lng: event.lngLat.lng,
-      });
+      callbacksRef.current.onMapClick?.();
     };
 
     map.on("load", () => {
-      addMapLayers(map);
-      for (const layer of [
-        "reports-clusters",
-        "reports-cluster-count",
-        "reports-points",
-      ]) {
-        map.on("mouseenter", layer, () => {
-          map.getCanvas().style.cursor = "pointer";
-        });
-        map.on("mouseleave", layer, () => {
-          map.getCanvas().style.cursor = "";
-        });
-      }
-      map.resize();
-      setMapReady(true);
-      emitBounds();
+      if (layersAdded) return;
+      layersAdded = true;
+      void loadMarkerImages(map).then(() => {
+        // The map may have been removed while the images were loading.
+        if (mapRef.current !== map) return;
+        addMapLayers(map);
+        for (const layer of [
+          "reports-clusters",
+          "reports-cluster-count",
+          "reports-points",
+          "reports-points-bg",
+        ]) {
+          map.on("mouseenter", layer, () => {
+            map.getCanvas().style.cursor = "pointer";
+          });
+          map.on("mouseleave", layer, () => {
+            map.getCanvas().style.cursor = "";
+          });
+        }
+        map.resize();
+        setMapReady(true);
+        emitBounds();
+      });
     });
     map.on("click", handleClick);
     map.on("moveend", handleMoveEnd);
@@ -320,7 +411,6 @@ export default memo(function MapView({
       map.remove();
       mapRef.current = null;
       userMarkerRef.current = null;
-      draftMarkerRef.current = null;
       endpointMarkersRef.current = [];
       setMapReady(false);
     };
@@ -334,7 +424,12 @@ export default memo(function MapView({
     if (!source) return;
     const features = reports.map((report) => ({
       type: "Feature" as const,
-      properties: { id: report.id, color: markerColor(report) },
+      properties: {
+        id: report.id,
+        color: markerColor(report),
+        icon: iconName(report),
+        opacity: report.status === "resolved" ? 0.6 : 1,
+      },
       geometry: {
         type: "Point" as const,
         coordinates: [report.lng, report.lat] as [number, number],
@@ -469,89 +564,102 @@ export default memo(function MapView({
     }
   }, [userLocation, mapReady]);
 
-  // Draft location pin (draggable).
+  // Pulsing ring on the newly submitted report marker.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady) return;
-    if (!draftLocation) {
-      draftMarkerRef.current?.remove();
-      draftMarkerRef.current = null;
-      return;
+    if (highlightMarkerRef.current) {
+      highlightMarkerRef.current.remove();
+      highlightMarkerRef.current = null;
     }
-    if (!draftMarkerRef.current) {
-      const element = document.createElement("div");
-      element.className = "t3adi-pin-wrapper";
-      element.innerHTML =
-        '<span class="t3adi-pin selected-pin" style="--pin-color:#2563eb"><span class="t3adi-pin-core"></span></span>';
-      const marker = new maplibregl.Marker({
-        element,
-        draggable: true,
-        anchor: "bottom",
-      })
-        .setLngLat([draftLocation.lng, draftLocation.lat])
-        .addTo(map);
-      marker.on("dragend", () => {
-        const lngLat = marker.getLngLat();
-        callbacksRef.current.onDraftLocationChange?.({
-          lat: lngLat.lat,
-          lng: lngLat.lng,
-        });
-      });
-      draftMarkerRef.current = marker;
-    } else {
-      draftMarkerRef.current.setLngLat([draftLocation.lng, draftLocation.lat]);
-    }
-  }, [draftLocation, mapReady]);
-
-  // Replay the drop animation when a new location is chosen.
-  useEffect(() => {
-    if (!selectionPulse) return;
-    const element = draftMarkerRef.current?.getElement();
-    const pin = element?.querySelector<HTMLElement>(".t3adi-pin");
-    if (!pin) return;
-    pin.classList.remove("selected-pin");
-    void pin.offsetWidth;
-    pin.classList.add("selected-pin");
-  }, [selectionPulse]);
+    if (!map || !highlightedPosition) return;
+    const el = document.createElement("div");
+    el.className = "report-pulse";
+    const marker = new maplibregl.Marker({ element: el, anchor: "center" })
+      .setLngLat([highlightedPosition.lng, highlightedPosition.lat])
+      .addTo(map);
+    highlightMarkerRef.current = marker;
+    return () => {
+      marker.remove();
+      highlightMarkerRef.current = null;
+    };
+  }, [highlightedPosition]);
 
   return (
     <div className="map-stage relative h-full w-full">
       <div ref={containerRef} className="maplibre-map h-full w-full" />
       <div className="map-control-panel" aria-label={mapLabels.mapControls}>
-        <button
-          type="button"
-          className="map-control-button"
-          aria-label={mapLabels.zoomIn}
-          title={mapLabels.zoomIn}
-          onClick={() => mapRef.current?.zoomIn()}
-        >
-          <span aria-hidden="true">+</span>
-        </button>
-        <button
-          type="button"
-          className="map-control-button"
-          aria-label={mapLabels.zoomOut}
-          title={mapLabels.zoomOut}
-          onClick={() => mapRef.current?.zoomOut()}
-        >
-          <span aria-hidden="true">−</span>
-        </button>
-        <button
-          type="button"
-          className="map-control-button map-control-location"
-          aria-label={mapLabels.centerLocation}
-          title={mapLabels.centerLocation}
-          disabled={!userLocation}
-          onClick={() => {
-            if (!userLocation) return;
-            mapRef.current?.flyTo({
-              center: [userLocation.lng, userLocation.lat],
-              zoom: USER_LOCATION_ZOOM,
-            });
-          }}
-        >
-          <span aria-hidden="true">⌖</span>
-        </button>
+        <div className="map-zoom-group">
+          <button
+            type="button"
+            className="map-control-button"
+            aria-label={mapLabels.zoomIn}
+            title={mapLabels.zoomIn}
+            onClick={() => mapRef.current?.zoomIn()}
+          >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
+          <div className="map-control-divider" />
+          <button
+            type="button"
+            className="map-control-button"
+            aria-label={mapLabels.zoomOut}
+            title={mapLabels.zoomOut}
+            onClick={() => mapRef.current?.zoomOut()}
+          >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M5 12h14" />
+            </svg>
+          </button>
+        </div>
+        <div className="map-location-group">
+          <button
+            type="button"
+            className="map-control-button"
+            aria-label={mapLabels.centerLocation}
+            title={mapLabels.centerLocation}
+            disabled={!userLocation}
+            onClick={() => {
+              if (!userLocation) return;
+              mapRef.current?.flyTo({
+                center: [userLocation.lng, userLocation.lat],
+                zoom: USER_LOCATION_ZOOM,
+              });
+            }}
+          >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z" />
+            </svg>
+          </button>
+        </div>
       </div>
     </div>
   );

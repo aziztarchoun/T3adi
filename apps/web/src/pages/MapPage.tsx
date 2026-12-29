@@ -1,8 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  REPORT_SEVERITIES,
-  REPORT_TYPES,
   type ReportDto,
   type ReportSeverity,
   type ReportType,
@@ -17,8 +15,12 @@ import Sidebar from "../components/Sidebar";
 import SearchRouteBar, {
   type RouteSelection,
 } from "../components/SearchRouteBar";
+import RouteSheet from "../components/RouteSheet";
 import BottomSheet from "../components/BottomSheet";
 import LocationPrompt from "../components/LocationPrompt";
+import FiltersSheet, { FilterChipsContent } from "../components/FiltersSheet";
+import InstallPrompt from "../components/InstallPrompt";
+import { useIsMobile } from "../hooks/useIsMobile";
 import { useReports } from "../hooks/useReports";
 import { translations, type Language } from "../i18n";
 import { enqueueReport, registerOnlineFlush } from "../utils/offlineQueue";
@@ -100,15 +102,16 @@ export default function MapPage() {
     lat: number;
     lng: number;
   } | null>(null);
-  const [selectionPulse, setSelectionPulse] = useState(0);
-  const [reportButtonJumping, setReportButtonJumping] = useState(false);
-  const [draftLocation, setDraftLocation] = useState(DEFAULT_LOCATION);
   const [userLocation, setUserLocation] = useState<{
     lat: number;
     lng: number;
   } | null>(null);
   const [routeState, setRouteState] = useState<RouteSelection | null>(null);
   const [reportBounds, setReportBounds] = useState<ReportBounds | null>(null);
+  const [highlightedPosition, setHighlightedPosition] = useState<{
+    lat: number;
+    lng: number;
+  } | null>(null);
   const [reportTypeFilter, setReportTypeFilter] = useState<ReportType | "all">(
     "all",
   );
@@ -120,6 +123,7 @@ export default function MapPage() {
   const [offlineToast, setOfflineToast] = useState<"queued" | "flushed" | null>(
     null,
   );
+  const isMobile = useIsMobile();
   const queryClient = useQueryClient();
   const {
     data: reports = [],
@@ -189,7 +193,6 @@ export default function MapPage() {
       }
       const location = { lat: parsed.lat, lng: parsed.lng };
       setUserLocation(location);
-      setDraftLocation(location);
       setLocationPromptOpen(false);
     } catch {
       localStorage.removeItem(SAVED_LOCATION_KEY);
@@ -214,11 +217,17 @@ export default function MapPage() {
       void queryClient.invalidateQueries({ queryKey: ["reports"] });
       setReportFormOpen(false);
       setActionMessage("success");
+      setHighlightedPosition({ lat: result.lat, lng: result.lng });
+      window.setTimeout(() => setHighlightedPosition(null), 4000);
     },
     onError: () => setActionMessage("error"),
   });
 
   const handleReportButtonClick = () => {
+    if (!userLocation) {
+      setLocationPromptOpen(true);
+      return;
+    }
     setSelectedReport(null);
     setActionMessage(null);
     setReportFormOpen(true);
@@ -226,7 +235,6 @@ export default function MapPage() {
 
   function handleSelectTestLocation(loc: { lat: number; lng: number }) {
     setUserLocation(loc);
-    setDraftLocation(loc);
     setLocationNotice(null);
     setLocationPromptOpen(false);
   }
@@ -256,7 +264,6 @@ export default function MapPage() {
       if (isWithinTunisia(latitude, longitude)) {
         const nextLocation = { lat: latitude, lng: longitude };
         setUserLocation(nextLocation);
-        setDraftLocation(nextLocation);
         setLocationNotice(null);
         if (!IS_DEVELOPMENT) {
           try {
@@ -270,7 +277,6 @@ export default function MapPage() {
         }
       } else {
         setUserLocation(DEFAULT_LOCATION);
-        setDraftLocation(DEFAULT_LOCATION);
         setLocationNotice(copy.locationOutsideTunisia);
       }
       setLocationRequesting(false);
@@ -281,7 +287,6 @@ export default function MapPage() {
       setLocationRequesting(false);
       setLocationPromptOpen(false);
       setUserLocation(DEFAULT_LOCATION);
-      setDraftLocation(DEFAULT_LOCATION);
       if (error.code === error.PERMISSION_DENIED) {
         setLocationNotice(copy.safariLocationHint);
       } else {
@@ -335,28 +340,14 @@ export default function MapPage() {
     return DEFAULT_LOCATION;
   }, [userLocation, reportBounds]);
 
-  const handleMapSelection = useCallback(
-    (location: { lat: number; lng: number }) => {
-      if (selectedReport) {
-        setSelectedReport(null);
-        return;
-      }
-      setDraftLocation(location);
-      setSelectionPulse((current) => current + 1);
-      setReportButtonJumping(true);
-      window.setTimeout(() => setReportButtonJumping(false), 520);
-    },
-    [selectedReport],
-  );
+  const handleMapClick = useCallback(() => {
+    setSelectedReport(null);
+  }, []);
 
   const handlePlaceSelect = useCallback(
     (location: { lat: number; lng: number }) => {
       setSelectedReport(null);
-      setDraftLocation(location);
       setSearchLocation(location);
-      setSelectionPulse((current) => current + 1);
-      setReportButtonJumping(true);
-      window.setTimeout(() => setReportButtonJumping(false), 520);
     },
     [],
   );
@@ -376,7 +367,7 @@ export default function MapPage() {
           language={language}
           onLanguageChange={setLanguage}
           onMenuOpen={() => setSidebarOpen(true)}
-          logoSrc={`${WEB_BASE_URL}assets/logo%20white.svg`}
+          logoSrc={`${WEB_BASE_URL}assets/brand/logo-${language === "ar" ? "arabic" : "latin"}-on-dark.svg`}
           disclaimer={copy.disclaimer}
           menuLabel={copy.menu}
           languageLabel={copy.chooseLanguage}
@@ -386,58 +377,21 @@ export default function MapPage() {
         <MapView
           reports={reports}
           userLocation={userLocation}
-          draftLocation={draftLocation}
           searchLocation={searchLocation}
-          selectionPulse={selectionPulse}
-          onDraftLocationChange={setDraftLocation}
-          onMapClick={handleMapSelection}
+          onMapClick={handleMapClick}
           onReportSelect={handleReportSelect}
           onBoundsChange={setReportBounds}
           routes={routeState?.routes}
           selectedRouteIndex={routeState?.selectedIndex ?? 0}
+          highlightedPosition={highlightedPosition}
           mapLabels={mapLabels}
         />
-
-        {!routeState && (
-          <div className="map-legend" aria-label={copy.severity}>
-            <div className="map-legend-title">{copy.severity}</div>
-            <div className="map-legend-items">
-              <span>
-                <i
-                  className="map-legend-dot map-legend-caution"
-                  aria-hidden="true"
-                />
-                {copy.severityLabel.caution}
-              </span>
-              <span>
-                <i
-                  className="map-legend-dot map-legend-safe"
-                  aria-hidden="true"
-                />
-                {copy.severityLabel.safe}
-              </span>
-              <span>
-                <i
-                  className="map-legend-dot map-legend-dangerous"
-                  aria-hidden="true"
-                />
-                {copy.severityLabel.dangerous}
-              </span>
-              <span>
-                <i
-                  className="map-legend-dot map-legend-blocked"
-                  aria-hidden="true"
-                />
-                {copy.severityLabel.blocked}
-              </span>
-            </div>
-          </div>
-        )}
 
         <Sidebar
           open={sidebarOpen}
           onClose={() => setSidebarOpen(false)}
           language={language}
+          onLanguageChange={setLanguage}
           onSelectTestLocation={handleSelectTestLocation}
           onOpenModeration={() => setModerationOpen(true)}
         />
@@ -447,7 +401,6 @@ export default function MapPage() {
             copy={copy}
             requesting={locationRequesting}
             onAllow={handleAllowLocation}
-            onUseTunis={() => handleSelectTestLocation(DEFAULT_LOCATION)}
             onClose={() => setLocationPromptOpen(false)}
           />
         )}
@@ -461,102 +414,144 @@ export default function MapPage() {
             routeState={routeState}
             onRouteStateChange={setRouteState}
             onPlaceSelect={handlePlaceSelect}
-            onHazardSelect={handleHazardSelect}
             onNeedLocation={() => setLocationPromptOpen(true)}
+            filtersOpen={filtersOpen}
+            onFiltersToggle={() => setFiltersOpen((v) => !v)}
+            filterCount={
+              (reportTypeFilter !== "all" ? 1 : 0) +
+              (reportSeverityFilter !== "all" ? 1 : 0)
+            }
           />
 
-          <div className="map-toolbar">
-            <div className="filter-bar">
-              <button
-                type="button"
-                className="filter-toggle"
-                aria-expanded={filtersOpen}
-                aria-controls="map-filters"
-                aria-label={copy.filters}
-                onClick={() => setFiltersOpen((value) => !value)}
-              >
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                >
-                  <path d="M4 6h16M7 12h10m-7 6h4" />
-                </svg>
-                {(reportTypeFilter !== "all" ||
-                  reportSeverityFilter !== "all") && (
-                  <span className="filter-toggle-badge">
-                    {(reportTypeFilter !== "all" ? 1 : 0) +
-                      (reportSeverityFilter !== "all" ? 1 : 0)}
-                  </span>
-                )}
-              </button>
-              {filtersOpen && (
-                <div id="map-filters" className="filter-popover">
-                  <label className="filter-control">
-                    <span>{copy.hazardType}</span>
-                    <select
-                      value={reportTypeFilter}
-                      onChange={(event) =>
-                        setReportTypeFilter(
-                          event.target.value as ReportType | "all",
-                        )
-                      }
-                    >
-                      <option value="all">{copy.allTypes}</option>
-                      {REPORT_TYPES.map((type) => (
-                        <option key={type} value={type}>
-                          {copy.type[type]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="filter-control">
-                    <span>{copy.severity}</span>
-                    <select
-                      value={reportSeverityFilter}
-                      onChange={(event) =>
-                        setReportSeverityFilter(
-                          event.target.value as ReportSeverity | "all",
-                        )
-                      }
-                    >
-                      <option value="all">{copy.allSeverities}</option>
-                      {REPORT_SEVERITIES.map((severity) => (
-                        <option key={severity} value={severity}>
-                          {copy.severityLabel[severity]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {(reportTypeFilter !== "all" ||
-                    reportSeverityFilter !== "all") && (
-                    <div className="filter-actions">
-                      <span className="filter-count">
-                        {copy.filters} (
-                        {(reportTypeFilter !== "all" ? 1 : 0) +
-                          (reportSeverityFilter !== "all" ? 1 : 0)}
-                        )
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setReportTypeFilter("all");
-                          setReportSeverityFilter("all");
-                        }}
-                        className="filter-reset"
-                      >
-                        {copy.resetFilters}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
+          {filtersOpen && !isMobile && (
+            <div id="map-filters" className="filter-popover">
+              <FilterChipsContent
+                typeFilter={reportTypeFilter}
+                severityFilter={reportSeverityFilter}
+                onTypeChange={setReportTypeFilter}
+                onSeverityChange={setReportSeverityFilter}
+                copy={copy}
+                onReset={() => {
+                  setReportTypeFilter("all");
+                  setReportSeverityFilter("all");
+                }}
+              />
             </div>
-          </div>
+          )}
         </div>
+
+        <div className="pointer-events-none absolute bottom-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] left-3 right-3 z-[1200] flex flex-col gap-2.5">
+          {/* Stays mounted while hidden so it keeps the browser's install event. */}
+          <div className={routeState ? "hidden" : "contents"}>
+            <InstallPrompt copy={copy} />
+          </div>
+          {!reportFormOpen && !selectedReport && !routeState && (
+            <button
+              type="button"
+              onClick={handleReportButtonClick}
+              aria-label={copy.report}
+              style={{ fontFamily: "var(--font-display)" }}
+              className="pointer-events-auto self-end flex h-14 items-center gap-2 rounded-full bg-[#FBB615] px-5 text-[1.125rem] font-bold text-[#0F283C] shadow-[0_4px_14px_rgba(15,40,60,0.28)] transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2"
+            >
+              <svg
+                aria-hidden="true"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="3"
+                strokeLinecap="round"
+              >
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              {copy.reportShort}
+            </button>
+          )}
+          {!routeState && (
+            <div
+              className="pointer-events-auto rounded-[14px] bg-white p-2.5 shadow-[0_2px_10px_rgb(15_40_60/18%)]"
+              aria-label={copy.severity}
+            >
+              <div className="map-legend-items">
+                <span>
+                  <img
+                    src={`${WEB_BASE_URL}assets/markers/safe-other.png`}
+                    alt=""
+                    aria-hidden="true"
+                    className="map-legend-marker"
+                  />
+                  {copy.severityLabel.safe}
+                </span>
+                <span>
+                  <img
+                    src={`${WEB_BASE_URL}assets/markers/caution-other.png`}
+                    alt=""
+                    aria-hidden="true"
+                    className="map-legend-marker"
+                  />
+                  {copy.severityLabel.caution}
+                </span>
+                <span>
+                  <img
+                    src={`${WEB_BASE_URL}assets/markers/dangerous-other.png`}
+                    alt=""
+                    aria-hidden="true"
+                    className="map-legend-marker"
+                  />
+                  {copy.severityLabel.dangerous}
+                </span>
+                <span>
+                  <img
+                    src={`${WEB_BASE_URL}assets/markers/blocked-other.png`}
+                    alt=""
+                    aria-hidden="true"
+                    className="map-legend-marker"
+                  />
+                  {copy.severityLabel.blocked}
+                </span>
+              </div>
+              <p className="mt-1.5 text-center text-xs leading-tight text-[#4B5B68]">
+                {copy.disclaimer}
+              </p>
+            </div>
+          )}
+          <span
+            dir="ltr"
+            className="pointer-events-none text-center text-[10.5px] leading-none text-[#4B5B68]"
+          >
+            © OpenMapTiles © OpenStreetMap
+          </span>
+        </div>
+
+        {routeState && (
+          <RouteSheet
+            routeState={routeState}
+            language={language}
+            copy={copy}
+            onClose={() => setRouteState(null)}
+            onHazardSelect={handleHazardSelect}
+            onRouteIndexChange={(index) =>
+              setRouteState({ ...routeState, selectedIndex: index })
+            }
+          />
+        )}
+
+        {isMobile && (
+          <FiltersSheet
+            open={filtersOpen}
+            onClose={() => setFiltersOpen(false)}
+            typeFilter={reportTypeFilter}
+            severityFilter={reportSeverityFilter}
+            onTypeChange={setReportTypeFilter}
+            onSeverityChange={setReportSeverityFilter}
+            copy={copy}
+            onReset={() => {
+              setReportTypeFilter("all");
+              setReportSeverityFilter("all");
+            }}
+          />
+        )}
 
         {locationNotice && (
           <div
@@ -577,40 +572,15 @@ export default function MapPage() {
           </div>
         )}
 
-        {!reportFormOpen && !selectedReport && (
-          <button
-            type="button"
-            onClick={handleReportButtonClick}
-            aria-label={copy.report}
-            title={copy.report}
-            className={`mobile-report-cta fixed z-[1600] flex h-16 w-16 items-center justify-center rounded-full text-white shadow-lg transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#03ab82] md:h-[4.5rem] md:w-[4.5rem] ${reportButtonJumping ? "report-cta-jump" : ""}`}
-          >
-            <svg
-              aria-hidden="true"
-              className="h-6 w-6 md:h-7 md:w-7"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M12 3 21 20H3L12 3Z" />
-              <path d="M12 9v5m0 3h.01" />
-            </svg>
-          </button>
-        )}
-
         {reportFormOpen && (
           <BottomSheet
             onClose={() => setReportFormOpen(false)}
             label={copy.reportTitle}
           >
             <ReportForm
-              defaultLat={draftLocation.lat}
-              defaultLng={draftLocation.lng}
+              defaultLat={userLocation?.lat ?? DEFAULT_LOCATION.lat}
+              defaultLng={userLocation?.lng ?? DEFAULT_LOCATION.lng}
               language={language}
-              onAdjustLocation={() => setReportFormOpen(false)}
               onSubmit={async (input) => {
                 await createReportMutation.mutateAsync(input);
               }}
@@ -634,14 +604,42 @@ export default function MapPage() {
         {actionMessage && (
           <div
             role="status"
-            className={`fixed bottom-24 left-4 right-4 z-[1100] mx-auto max-w-md rounded-lg px-4 py-3 text-sm shadow-lg ${
-              actionMessage === "success" ||
-              actionMessage === "vote-success" ||
-              actionMessage === "flag-success"
-                ? "bg-emerald-700 text-white"
-                : "bg-red-700 text-white"
+            className={`fixed bottom-24 left-4 right-4 z-[1900] mx-auto flex max-w-md items-center gap-[10px] rounded-[14px] px-[14px] py-3 text-[15px] font-semibold shadow-lg ${
+              actionMessage === "error"
+                ? "bg-[#B91C1C] text-white"
+                : "bg-[#15803D] text-white"
             }`}
           >
+            {actionMessage === "error" ? (
+              <svg
+                aria-hidden="true"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                className="shrink-0"
+              >
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            ) : (
+              <svg
+                aria-hidden="true"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="shrink-0"
+              >
+                <path d="M20 6 9 17l-5-5" />
+              </svg>
+            )}
             {actionMessage === "success"
               ? copy.reportSuccess
               : actionMessage === "vote-success"
@@ -653,20 +651,20 @@ export default function MapPage() {
         )}
 
         {isLoading && (
-          <div className="absolute left-1/2 top-[12.5rem] z-[1200] -translate-x-1/2 rounded bg-white/95 px-3 py-2 text-center text-sm text-slate-700 shadow-lg ring-1 ring-slate-200 md:top-[13rem]">
+          <div className="absolute left-1/2 top-[12.5rem] z-[1200] -translate-x-1/2 whitespace-nowrap rounded-[18px] bg-white px-5 py-4 text-center text-[15px] text-[#4B5B68] shadow-[0_4px_20px_rgb(15_40_60/20%)] md:top-[13rem]">
             {copy.loading}
           </div>
         )}
 
         {isError && (
-          <div className="absolute left-1/2 top-[12.5rem] z-[1200] -translate-x-1/2 rounded bg-red-100 px-3 py-2 text-center text-sm text-red-800 shadow-lg ring-1 ring-red-200 md:top-[13rem]">
+          <div className="absolute left-1/2 top-[12.5rem] z-[1200] -translate-x-1/2 whitespace-nowrap rounded-[18px] bg-white px-5 py-4 text-center text-[15px] text-[#4B5B68] shadow-[0_4px_20px_rgb(15_40_60/20%)] md:top-[13rem]">
             {copy.loadError}
           </div>
         )}
 
         {!isLoading && !isError && reports.length === 0 && (
-          <div className="absolute left-4 right-4 top-20 z-[1000] mx-auto max-w-sm rounded-2xl bg-white/95 p-4 text-center shadow-lg ring-1 ring-slate-200">
-            <p className="text-sm text-slate-700">{copy.emptyReports}</p>
+          <div className="pointer-events-none absolute left-4 right-4 top-[18.5rem] z-[1000] mx-auto max-w-sm rounded-[18px] bg-white p-4 text-center shadow-[0_4px_20px_rgb(15_40_60/20%)] md:top-[13rem]">
+            <p className="text-[15px] text-[#4B5B68]">{copy.emptyReports}</p>
           </div>
         )}
       </div>
@@ -690,7 +688,39 @@ export default function MapPage() {
       )}
 
       {offlineToast && (
-        <div className="fixed bottom-24 left-1/2 z-[1900] -translate-x-1/2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-xl">
+        <div className="fixed bottom-24 left-4 right-4 z-[1900] mx-auto flex max-w-md items-center gap-[10px] rounded-[14px] bg-[#0F283C] px-[14px] py-3 text-[15px] font-semibold text-white shadow-xl">
+          {offlineToast === "flushed" ? (
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="shrink-0"
+            >
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+          ) : (
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="shrink-0"
+            >
+              <path d="M10.3 3.5L2 20h20L13.7 3.5a2 2 0 0 0-3.4 0Z" />
+              <path d="M12 10v4M12 17h.01" />
+            </svg>
+          )}
           {offlineToast === "queued" ? copy.offlineQueued : copy.offlineFlushed}
         </div>
       )}

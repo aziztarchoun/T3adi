@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { LANGUAGES, languageLabels, type Language } from "../i18n";
+import {
+  LANGUAGES,
+  languageLabels,
+  languageAbbr,
+  type Language,
+} from "../i18n";
 
 interface MapHeaderProps {
   language: Language;
@@ -49,33 +54,30 @@ export default function MapHeader({
     <header
       dir={language === "ar" ? "rtl" : "ltr"}
       aria-label={`${appName}. ${disclaimer}`}
-      className="brand-header pointer-events-none fixed inset-x-0 top-0 z-[1200] h-[4.25rem] border-b border-[#FBB615]/30 bg-[#0F283C] shadow-[0_4px_22px_rgba(15,40,60,0.28)] md:h-20"
+      className="brand-header pointer-events-none fixed inset-x-0 top-0 z-[1200] h-16 bg-[#0F283C] shadow-[0_2px_12px_rgba(15,40,60,0.24)] md:h-[4.5rem]"
     >
       <div className="flex h-full w-full items-center gap-4 px-4 md:px-6">
         <div className="flex min-w-0 max-w-[calc(100%-148px)] items-center gap-3">
           {logoSrc ? (
             <img
               src={logoSrc}
-              alt=""
-              className="h-10 w-10 shrink-0 object-contain md:h-12 md:w-12"
+              alt={appName}
+              className="h-9 w-auto max-w-[9rem] shrink-0 object-contain md:h-11 md:max-w-[12rem]"
             />
           ) : (
             <div
               aria-hidden="true"
-              className="h-12 w-12 shrink-0 rounded-xl border border-slate-300 bg-slate-100"
+              className="h-9 w-9 shrink-0 rounded-xl border border-slate-300 bg-slate-100"
             />
           )}
           <div className="min-w-0">
-            <p className="header-brand-title truncate text-lg font-bold leading-tight md:text-xl">
-              {appName}
-            </p>
-            <p className="header-brand-subtitle hidden truncate text-[11px] leading-tight sm:block">
+            <p className="header-brand-subtitle truncate text-[11px] leading-tight opacity-80">
               {disclaimer}
             </p>
           </div>
         </div>
 
-        <div className="pointer-events-auto ms-auto flex items-center gap-2.5">
+        <div className="pointer-events-auto ms-auto flex items-center">
           <div ref={languageMenuRef} className="relative">
             <button
               type="button"
@@ -83,12 +85,9 @@ export default function MapHeader({
               aria-haspopup="menu"
               aria-expanded={languageMenuOpen}
               onClick={() => setLanguageMenuOpen((open) => !open)}
-              className="header-control flex h-11 items-center gap-2 rounded-2xl border border-[#FBB615]/40 bg-[#0F283C] px-3 text-sm font-semibold shadow-sm transition-colors hover:bg-[#173b55] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBB615]"
+              className="flex h-11 w-11 items-center justify-center text-sm font-bold text-white transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#FBB615] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0F283C]"
             >
-              <span>{languageLabels[language]}</span>
-              <span aria-hidden="true" className="text-xs">
-                {languageMenuOpen ? "▲" : "▼"}
-              </span>
+              {languageAbbr[language]}
             </button>
             {languageMenuOpen && (
               <div
@@ -123,9 +122,20 @@ export default function MapHeader({
             type="button"
             onClick={onMenuOpen}
             aria-label={menuLabel}
-            className="header-control flex h-11 w-11 items-center justify-center rounded-2xl border border-[#FBB615]/40 bg-[#0F283C] text-xl shadow-sm transition-colors hover:bg-[#173b55] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBB615]"
+            className="flex h-11 w-11 items-center justify-center text-white transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#FBB615] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0F283C]"
           >
-            <span aria-hidden="true">☰</span>
+            <svg
+              aria-hidden="true"
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
           </button>
         </div>
       </div>
