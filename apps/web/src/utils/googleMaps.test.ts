@@ -26,6 +26,24 @@ describe("parseGoogleMapsCoordinates", () => {
     expect(parseGoogleMapsCoordinates("Tunis")).toBeNull();
   });
 
+  it("only trusts addresses that belong to Google", () => {
+    const target = "/maps/@36.8065,10.1815,17z";
+    for (const host of ["maps.google.com", "www.google.tn", "google.co.uk"]) {
+      expect(parseGoogleMapsCoordinates(`https://${host}${target}`)).toEqual({
+        lat: 36.8065,
+        lng: 10.1815,
+      });
+    }
+    for (const host of [
+      "google.com.xyz",
+      "maps.google.co.xyz",
+      "google.xyz",
+      "www.google.com:8080",
+    ]) {
+      expect(parseGoogleMapsCoordinates(`https://${host}${target}`)).toBeNull();
+    }
+  });
+
   it("prefers the pin over the map centre", () => {
     expect(
       parseGoogleMapsCoordinates(

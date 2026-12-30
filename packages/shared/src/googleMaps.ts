@@ -11,7 +11,21 @@ const NUMBER = String.raw`-?\d{1,3}(?:\.\d+)?`;
 const COORDINATES_ONLY = new RegExp(
   String.raw`^(?:loc:)?\s*(${NUMBER})\s*,\s*(${NUMBER})\s*$`,
 );
-const GOOGLE_HOST = /^(?:www\.|maps\.)?google\.(?:com?\.)?[a-z]{2,3}$/;
+// Spelled out because anyone can register names such as google.com.xyz, and
+// the API opens these links.
+const GOOGLE_COUNTRIES = {
+  "": "ad ae al am as at az ba be bf bg bi bj bs bt by ca cat cd cf cg ch ci cl cm cn cv cz de dj dk dm dz ee es fi fm fr ga ge gg gl gm gr gy hn hr ht hu ie im iq is it je jo kg ki kz la li lk lt lu lv md me mg mk ml mn mu mv mw ne nl no nr nu pl pn ps pt ro rs ru rw sc se sh si sk sm sn so sr st td tg tl tm tn to tt vu ws",
+  "co.":
+    "ao bw ck cr id il in jp ke kr ls ma mz nz th tz ug uk uz ve vi za zm zw",
+  "com.":
+    "af ag ar au bd bh bn bo br bz cn co cu cy do ec eg et fj gh gi gt hk jm kh kw lb ly mm mt mx my na ng ni np om pa pe pg ph pk pr py qa sa sb sg sl sv tj tn tr tw ua uy vc vn",
+};
+const GOOGLE_DOMAINS = new Set([
+  "google.com",
+  ...Object.entries(GOOGLE_COUNTRIES).flatMap(([prefix, countries]) =>
+    countries.split(" ").map((country) => `google.${prefix}${country}`),
+  ),
+]);
 
 function toCoordinates(lat: unknown, lng: unknown) {
   const point = { lat: Number(lat), lng: Number(lng) };
@@ -34,15 +48,18 @@ function decode(value: string) {
 
 export function isGoogleMapsUrl(url: URL): boolean {
   const host = url.hostname.toLowerCase();
-  if (!GOOGLE_HOST.test(host)) return false;
+  if (url.port || !GOOGLE_DOMAINS.has(host.replace(/^(?:www|maps)\./, ""))) {
+    return false;
+  }
   return host.startsWith("maps.") || url.pathname.startsWith("/maps");
 }
 
 export function isGoogleMapsShortUrl(url: URL): boolean {
   const host = url.hostname.toLowerCase();
   return (
-    host === "maps.app.goo.gl" ||
-    (host === "goo.gl" && url.pathname.startsWith("/maps"))
+    !url.port &&
+    (host === "maps.app.goo.gl" ||
+      (host === "goo.gl" && url.pathname.startsWith("/maps")))
   );
 }
 
