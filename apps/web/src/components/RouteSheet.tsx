@@ -31,6 +31,7 @@ interface RouteSheetProps {
   /** On phones the card stays small until the driver asks for details. */
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
+  onStart: () => void;
   onClose: () => void;
   onHazardSelect: (report: ReportDto) => void;
   onRouteIndexChange: (index: number) => void;
@@ -78,6 +79,7 @@ export default function RouteSheet({
   copy,
   expanded,
   onExpandedChange,
+  onStart,
   onClose,
   onHazardSelect,
   onRouteIndexChange,
@@ -272,19 +274,25 @@ export default function RouteSheet({
         <div className="flex gap-2">
           <button
             type="button"
-            aria-expanded={expanded}
-            onClick={() => onExpandedChange(!expanded)}
-            className="min-h-12 flex-1 rounded-[14px] border border-[#C9D1D6] bg-white px-3 text-[15px] font-bold text-[#0F283C] transition-colors hover:bg-[#F1F4F5] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] md:hidden"
+            onClick={onStart}
+            className="flex min-h-12 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[14px] bg-[#FBB615] px-2 text-[15px] font-bold text-[#0F283C] transition-colors hover:bg-[#E5A20A] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C]"
           >
-            {expanded
-              ? copy.showMap
-              : `${copy.routeDetails}${hazardCount > 0 ? ` (${hazardCount})` : ""}`}
+            <svg
+              aria-hidden="true"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+            >
+              <path d="M12 2 21 21l-9-4.500L3 21 12 2Z" />
+            </svg>
+            {copy.driveStart}
           </button>
           <a
             href={directionsUrl}
             target="_blank"
             rel="noreferrer"
-            className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-[14px] bg-[#0F283C] px-3 text-[15px] font-bold text-white no-underline transition-colors hover:bg-[#1a3a52] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#FBB615]"
+            className="flex min-h-12 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[14px] bg-[#0F283C] px-2 text-[15px] font-bold text-white no-underline transition-colors hover:bg-[#1a3a52] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#FBB615]"
           >
             <svg
               aria-hidden="true"
@@ -301,6 +309,29 @@ export default function RouteSheet({
             </svg>
             Google Maps
           </a>
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-label={expanded ? copy.showMap : copy.routeDetails}
+            onClick={() => onExpandedChange(!expanded)}
+            className="flex min-h-12 min-w-12 shrink-0 items-center justify-center gap-1 rounded-[14px] border border-[#C9D1D6] bg-white px-2.5 text-[15px] font-bold text-[#0F283C] transition-colors hover:bg-[#F1F4F5] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] md:hidden"
+          >
+            {hazardCount > 0 && <span>{hazardCount}</span>}
+            <svg
+              aria-hidden="true"
+              className={expanded ? "rotate-180" : ""}
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="m6 15 6-6 6 6" />
+            </svg>
+          </button>
         </div>
 
         {showDetails && (
@@ -380,6 +411,9 @@ export default function RouteSheet({
                 {copy.routeScoreHelpText}
               </p>
             )}
+            <p className="text-[13px] leading-relaxed text-[#4B5B68]">
+              {copy.driveHint}
+            </p>
             <p className="text-[13px] leading-relaxed text-[#4B5B68]">
               {copy.googleMapsStopsHint}
             </p>

@@ -20,6 +20,8 @@ interface ReportFormProps {
   onCancel: () => void;
   defaultLat: number;
   defaultLng: number;
+  /** The position is too rough to place a report on the right road. */
+  positionUncertain: boolean;
   language: Language;
 }
 
@@ -83,6 +85,7 @@ export default function ReportForm({
   onCancel,
   defaultLat,
   defaultLng,
+  positionUncertain,
   language,
 }: ReportFormProps) {
   const copy = translations[language];
@@ -126,7 +129,7 @@ export default function ReportForm({
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!type || !severity) return;
+    if (submitDisabled) return;
     setIsSubmitting(true);
     setUploadError(null);
 
@@ -155,7 +158,8 @@ export default function ReportForm({
     }
   }
 
-  const submitDisabled = isSubmitting || !type || !severity;
+  const submitDisabled =
+    isSubmitting || !type || !severity || positionUncertain;
   const showPhotoField = !!photoFile || !!photoPreview || !!uploadError;
   const showDescriptionField = descriptionOpen || description.length > 0;
   const anyOptionalOpen = showPhotoField || showDescriptionField;
@@ -490,6 +494,14 @@ export default function ReportForm({
         <p className="mb-3 text-[13.5px] leading-snug text-[#4B5B68]">
           {copy.reportSafetyNote}
         </p>
+        {positionUncertain && (
+          <p
+            role="status"
+            className="mb-3 rounded-[14px] bg-[#FFF4D6] px-3 py-2.5 text-[14px] font-semibold leading-snug text-[#0F283C]"
+          >
+            {copy.positionUncertain}
+          </p>
+        )}
         <button
           type="submit"
           disabled={submitDisabled}

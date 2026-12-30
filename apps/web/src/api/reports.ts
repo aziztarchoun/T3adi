@@ -31,6 +31,9 @@ export interface ReportFilters {
 /** No drivable road reaches one of the two points. */
 export class NoRouteError extends Error {}
 
+/** The server answered but failed: nothing the user can fix. */
+export class ServiceUnavailableError extends Error {}
+
 export async function calculateRouteRisk(
   input: RouteRiskRequest,
 ): Promise<RouteRiskDto> {
@@ -41,6 +44,9 @@ export async function calculateRouteRisk(
     signal: AbortSignal.timeout(22_000),
   });
   if (response.status === 404) throw new NoRouteError("No road found");
+  if (response.status >= 500) {
+    throw new ServiceUnavailableError(`Route failed: ${response.status}`);
+  }
   if (!response.ok) {
     const errorBody = await response.json().catch(() => null);
     throw new Error(errorBody?.error ?? "Unable to calculate route");

@@ -5,17 +5,24 @@ import {
   type ReportSeverity,
   type ReportType,
 } from "@road-safety-map/shared";
-import { calculateRouteRisk, createReport, NoRouteError } from "../api/reports";
+import {
+  calculateRouteRisk,
+  createReport,
+  NoRouteError,
+  ServiceUnavailableError,
+} from "../api/reports";
 import {
   placeFromCoordinates,
   reverseGeocode,
   type Place,
 } from "../api/search";
+import DriveMode from "../components/DriveMode";
 import PlaceCard from "../components/PlaceCard";
 import {
   isLocationAlreadyAllowed,
   isWithinTunisia,
   readSavedLocation,
+  USELESS_ACCURACY_METERS,
   useUserLocation,
 } from "../hooks/useUserLocation";
 import type { ReportBounds } from "../api/reports";
@@ -35,6 +42,7 @@ import InstallPrompt from "../components/InstallPrompt";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useReports } from "../hooks/useReports";
 import { translations, type Language } from "../i18n";
+import { createDriveSound, type DriveSound } from "../utils/driveSound";
 import { enqueueReport, registerOnlineFlush } from "../utils/offlineQueue";
 import ModerationPage from "./ModerationPage";
 
@@ -85,7 +93,11 @@ export default function MapPage() {
     status: locationStatus,
     request: requestLocation,
     setManualLocation,
+    lastFixAtRef,
   } = useUserLocation();
+  // Set while driving with alerts on.
+  const [driveSound, setDriveSound] = useState<DriveSound | null>(null);
+  const driving = driveSound !== null;
   const [place, setPlace] = useState<Place | null>(null);
   // A start other than the user's position, chosen with "Start from here".
   const [routeStart, setRouteStart] = useState<Place | null>(null);
@@ -182,19 +194,31 @@ export default function MapPage() {
     };
   }, [requestLocation, savedLocation]);
 
+  const locationMessages = useMemo(
+    () => ({
+      active: null,
+      denied: copy.locationDenied,
+      unavailable: copy.locationUnavailable,
+      outside: copy.locationOutside,
+      insecure: copy.locationInsecure,
+    }),
+    [copy],
+  );
+
   useEffect(() => {
     if (locationStatus === "idle" || locationStatus === "requesting") return;
     setLocationPromptOpen(false);
-    setLocationNotice(
-      {
-        active: null,
-        denied: copy.locationDenied,
-        unavailable: copy.locationUnavailable,
-        outside: copy.locationOutside,
-        insecure: copy.locationInsecure,
-      }[locationStatus],
-    );
-  }, [locationStatus, copy]);
+    setLocationNotice(locationMessages[locationStatus]);
+  }, [locationStatus, locationMessages]);
+
+  // Asking again changes nothing visible when the answer is already final, so
+  // show the reason at once.
+  function handleLocationAllow() {
+    requestLocation();
+    if (locationStatus === "idle" || locationStatus === "requesting") return;
+    setLocationPromptOpen(false);
+    setLocationNotice(locationMessages[locationStatus]);
+  }
 
   const createReportMutation = useMutation({
     mutationFn: async (input: Parameters<typeof createReport>[0]) => {
@@ -275,7 +299,11 @@ export default function MapPage() {
         if (requestId !== routeRequestIdRef.current) return;
         setRouteState(null);
         setRouteError(
-          error instanceof NoRouteError ? copy.routeNoRoad : copy.routeError,
+          error instanceof NoRouteError
+            ? copy.routeNoRoad
+            : error instanceof ServiceUnavailableError
+              ? copy.routeServiceDown
+              : copy.routeError,
         );
       } finally {
         if (requestId === routeRequestIdRef.current) setRouteLoading(false);
@@ -298,6 +326,73 @@ export default function MapPage() {
     setRouteState(null);
   }, []);
 
+  function handleDriveStart() {
+    if (!userLocation) {
+      requestLocation();
+      if (locationStatus === "idle") setLocationPromptOpen(true);
+      else if (locationStatus !== "requesting") {
+        setLocationNotice(locationMessages[locationStatus]);
+      }
+      return;
+    }
+    // A late answer to an earlier route request must not end the trip.
+    routeRequestIdRef.current += 1;
+    setRouteLoading(false);
+    const sound = createDriveSound();
+    sound.unlock();
+    setRouteDetailsOpen(false);
+    setFiltersOpen(false);
+    setSelectedReport(null);
+    setDriveSound(sound);
+  }
+
+  function handleDriveStop() {
+    driveSound?.stop();
+    setDriveSound(null);
+  }
+
+  // Without a route there is nothing to drive, nor a stop button.
+  useEffect(() => {
+    if (!driveSound || routeState) return;
+    driveSound.stop();
+    setDriveSound(null);
+  }, [driveSound, routeState]);
+
+  // Unlike planRoute, a failure keeps the current route on screen: losing the
+  // network in the middle of a trip must not end the alerts.
+  async function handleReroute() {
+    if (!userLocation || !routeState) return;
+    const requestId = ++routeRequestIdRef.current;
+    const request = {
+      ...routeState.request,
+      originLat: userLocation.lat,
+      originLng: userLocation.lng,
+    };
+    try {
+      const { routes } = await calculateRouteRisk(request);
+      if (requestId !== routeRequestIdRef.current || routes.length === 0) {
+        return;
+      }
+      setRouteStart(null);
+      setRouteState({
+        request,
+        routes,
+        selectedIndex: 0,
+        originName: null,
+        destinationName: routeState.destinationName,
+      });
+    } catch {
+      // DriveMode asks again while the car stays off the route.
+    }
+  }
+
+  const visibleRoutes = useMemo(() => {
+    if (!routeState) return undefined;
+    const selected = routeState.routes[routeState.selectedIndex];
+    return driving && selected ? [selected] : routeState.routes;
+  }, [routeState, driving]);
+  const driveRoute = driving ? visibleRoutes?.[0] : undefined;
+
   function handleStartHere(start: Place) {
     setRouteStart(start);
     if (pendingDestination) {
@@ -308,9 +403,13 @@ export default function MapPage() {
     }
   }
 
-  const handleReportSelect = useCallback((report: ReportDto) => {
-    setSelectedReport(report);
-  }, []);
+  const handleReportSelect = useCallback(
+    (report: ReportDto) => {
+      // Its sheet would cover the alerts.
+      if (!driving) setSelectedReport(report);
+    },
+    [driving],
+  );
 
   const mapLabels = useMemo(
     () => ({
@@ -339,6 +438,14 @@ export default function MapPage() {
     setRouteState((current) => current && { ...current, selectedIndex });
   }, []);
 
+  // Forget a trip that waits for the GPS once the user moves on, or it would
+  // open by itself later. When the user has to choose a start, it is kept.
+  const dropWaitingTrip = useCallback(() => {
+    if (locationStatus === "idle" || locationStatus === "requesting") {
+      setPendingDestination(null);
+    }
+  }, [locationStatus]);
+
   const reverseLookupRef = useRef<AbortController | null>(null);
 
   const handleMapClick = useCallback(
@@ -353,6 +460,7 @@ export default function MapPage() {
       }
 
       cancelRoute();
+      dropWaitingTrip();
       const point = placeFromCoordinates(location);
       setPlace({ ...point, name: copy.droppedPin, detail: point.name });
       reverseLookupRef.current?.abort();
@@ -366,12 +474,13 @@ export default function MapPage() {
         })
         .catch(() => undefined);
     },
-    [selectedReport, routeState, cancelRoute, copy, language],
+    [selectedReport, routeState, cancelRoute, dropWaitingTrip, copy, language],
   );
 
   function handlePlaceSelect(next: Place, withRoute: boolean) {
     reverseLookupRef.current?.abort();
     cancelRoute();
+    dropWaitingTrip();
     setSelectedReport(null);
     if (!isWithinTunisia(next)) {
       setPlace(null);
@@ -390,6 +499,7 @@ export default function MapPage() {
   function handlePlaceClose() {
     reverseLookupRef.current?.abort();
     cancelRoute();
+    dropWaitingTrip();
     setPlace(null);
   }
 
@@ -404,16 +514,18 @@ export default function MapPage() {
         dir={language === "ar" ? "rtl" : "ltr"}
         className="app-shell relative w-screen overflow-hidden bg-slate-100"
       >
-        <MapHeader
-          language={language}
-          onLanguageChange={setLanguage}
-          onMenuOpen={() => setSidebarOpen(true)}
-          logoSrc={`${WEB_BASE_URL}assets/brand/logo-${language === "ar" ? "arabic" : "latin"}-on-dark.svg`}
-          disclaimer={copy.disclaimer}
-          menuLabel={copy.menu}
-          languageLabel={copy.chooseLanguage}
-          appName={copy.appName}
-        />
+        {!driving && (
+          <MapHeader
+            language={language}
+            onLanguageChange={setLanguage}
+            onMenuOpen={() => setSidebarOpen(true)}
+            logoSrc={`${WEB_BASE_URL}assets/brand/logo-${language === "ar" ? "arabic" : "latin"}-on-dark.svg`}
+            disclaimer={copy.disclaimer}
+            menuLabel={copy.menu}
+            languageLabel={copy.chooseLanguage}
+            appName={copy.appName}
+          />
+        )}
 
         <MapView
           reports={reports}
@@ -427,8 +539,9 @@ export default function MapPage() {
           onRouteSelect={handleRouteSelect}
           onReportSelect={handleReportSelect}
           onBoundsChange={setReportBounds}
-          routes={routeState?.routes}
-          selectedRouteIndex={routeState?.selectedIndex ?? 0}
+          driving={driving}
+          routes={visibleRoutes}
+          selectedRouteIndex={driving ? 0 : (routeState?.selectedIndex ?? 0)}
           highlightedPosition={highlightedPosition}
           mapLabels={mapLabels}
         />
@@ -446,12 +559,12 @@ export default function MapPage() {
           <LocationPrompt
             copy={copy}
             requesting={locationStatus === "requesting"}
-            onAllow={requestLocation}
+            onAllow={handleLocationAllow}
             onClose={() => setLocationPromptOpen(false)}
           />
         )}
 
-        <div className="map-top-stack">
+        <div className={driving ? "hidden" : "map-top-stack"}>
           <SearchRouteBar
             language={language}
             copy={copy}
@@ -632,8 +745,28 @@ export default function MapPage() {
           />
         )}
 
-        {routeState && (
+        {driveSound && driveRoute && routeState && (
+          <DriveMode
+            route={driveRoute}
+            destinationName={routeState.destinationName}
+            location={userLocation}
+            locationMessage={
+              locationStatus === "idle" || locationStatus === "requesting"
+                ? null
+                : locationMessages[locationStatus]
+            }
+            lastFixAtRef={lastFixAtRef}
+            language={language}
+            copy={copy}
+            sound={driveSound}
+            onReroute={() => void handleReroute()}
+            onStop={handleDriveStop}
+          />
+        )}
+
+        {routeState && !driving && (
           <RouteSheet
+            onStart={handleDriveStart}
             routeState={routeState}
             language={language}
             copy={copy}
@@ -661,7 +794,7 @@ export default function MapPage() {
           />
         )}
 
-        {locationNotice && (
+        {locationNotice && !driving && (
           <div
             role="status"
             className="fixed left-4 right-4 top-4 z-[1700] mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50/95 p-3.5 text-sm text-amber-950 shadow-2xl"
@@ -688,6 +821,10 @@ export default function MapPage() {
             <ReportForm
               defaultLat={userLocation?.lat ?? DEFAULT_LOCATION.lat}
               defaultLng={userLocation?.lng ?? DEFAULT_LOCATION.lng}
+              positionUncertain={
+                !userLocation ||
+                (userLocation.accuracy ?? 0) > USELESS_ACCURACY_METERS
+              }
               language={language}
               onSubmit={async (input) => {
                 await createReportMutation.mutateAsync(input);

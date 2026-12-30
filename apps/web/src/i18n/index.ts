@@ -43,6 +43,7 @@ export const translations = {
     routeCheck: "فحص مخاطر الطريق",
     routeLoading: "جاري حساب الطريق...",
     routeError: "تعذر حساب الطريق. تحقق من الموقع والاتصال.",
+    routeServiceDown: "الخدمة غير متوفرة مؤقتًا. أعد المحاولة بعد بضع دقائق.",
     routeRisk: "مخاطر الطريق",
     routeRiskLow: "منخفض",
     routeRiskModerate: "متوسط",
@@ -100,6 +101,8 @@ export const translations = {
     removePhoto: "حذف الصورة",
     photoUploading: "جاري رفع الصورة...",
     photoUploadError: "تعذر رفع الصورة. حاول مرة أخرى.",
+    positionUncertain:
+      "موقعك غير دقيق حاليًا. انتظر قليلًا أو اخرج إلى مكان مفتوح حتى يوضع البلاغ على الطريق الصحيح.",
     photoTooLarge: "يجب أن تكون الصورة أصغر من 5 ميغابايت.",
     characterCount: "عدد الأحرف",
     step: "الخطوة",
@@ -184,6 +187,25 @@ export const translations = {
     chooseSeverityHint: "اختر مستوى الخطورة",
     votePrompt: "تعدّيت من هنا؟",
     confidenceHelp: "تنقص الثقة مع الوقت إذا لم يؤكّد أحد البلاغ.",
+    driveStart: "انطلق",
+    driveStop: "إيقاف",
+    driveMute: "كتم الصوت",
+    driveUnmute: "تشغيل الصوت",
+    driveSafety:
+      "لا تلمس الشاشة وأنت تسوق. اترك التطبيق مفتوحًا لتصلك التنبيهات.",
+    drivePaused: "توقفت التنبيهات عندما غادرت التطبيق. عادت الآن.",
+    driveWaitingGps: "في انتظار GPS...",
+    driveGpsLost: "انقطعت إشارة GPS. التنبيهات متوقفة.",
+    driveOffRoute: "أنت خارج الطريق. جاري إعادة الحساب...",
+    driveArrived: "وصلت.",
+    driveNothingAhead: "لا مخاطر مُبلَّغ عنها أمامك",
+    driveOtherHazard: "خطر آخر",
+    driveMetersUnit: "م",
+    driveConfirmedAgo: "تأكّد {age}",
+    driveReportedAgo: "أُبلغ عنه {age}",
+    driveMoreHazards: "+{count} أخرى",
+    driveHint:
+      "«انطلق» ينبهك إلى المخاطر المُبلَّغ عنها أمامك. لا يعطي توجيهات للطريق.",
     routeDetails: "التفاصيل",
     googleMapsStopsHint:
       "يفتح Google Maps الطريق المختار نفسه. النقاط الوسطى موجودة لتثبيت المسار فقط.",
@@ -239,6 +261,8 @@ export const translations = {
     routeLoading: "Calcul de l'itinéraire...",
     routeError:
       "Impossible de calculer l'itinéraire. Vérifiez la position et la connexion.",
+    routeServiceDown:
+      "Le service est momentanément indisponible. Réessayez dans quelques minutes.",
     routeRisk: "Risque de l'itinéraire",
     routeRiskLow: "faible",
     routeRiskModerate: "modéré",
@@ -297,6 +321,8 @@ export const translations = {
     removePhoto: "Supprimer la photo",
     photoUploading: "Envoi de la photo...",
     photoUploadError: "Impossible d'envoyer la photo.",
+    positionUncertain:
+      "Votre position est trop imprécise. Patientez un instant ou placez-vous à ciel ouvert pour que le signalement soit sur la bonne route.",
     photoTooLarge: "L'image doit faire moins de 5 Mo.",
     characterCount: "Nombre de caractères",
     step: "Étape",
@@ -384,6 +410,26 @@ export const translations = {
     votePrompt: "Vous êtes passé par là ?",
     confidenceHelp:
       "La confiance baisse avec le temps sans nouvelle confirmation.",
+    driveStart: "Démarrer",
+    driveStop: "Arrêter",
+    driveMute: "Couper le son",
+    driveUnmute: "Activer le son",
+    driveSafety:
+      "Ne touchez pas l'écran en conduisant. Gardez l'application ouverte pour recevoir les alertes.",
+    drivePaused:
+      "Les alertes étaient en pause hors de l'application. Elles reprennent.",
+    driveWaitingGps: "En attente du GPS...",
+    driveGpsLost: "Signal GPS perdu. Alertes en pause.",
+    driveOffRoute: "Hors itinéraire. Nouveau calcul...",
+    driveArrived: "Vous êtes à destination.",
+    driveNothingAhead: "Aucun danger signalé devant vous",
+    driveOtherHazard: "Autre danger",
+    driveMetersUnit: "m",
+    driveConfirmedAgo: "Confirmé {age}",
+    driveReportedAgo: "Signalé {age}",
+    driveMoreHazards: "+{count} autre(s)",
+    driveHint:
+      "« Démarrer » vous alerte des dangers signalés devant vous. L'application ne donne pas d'indications de direction.",
     routeDetails: "Détails",
     googleMapsStopsHint:
       "Google Maps suit l'itinéraire choisi. Les étapes ajoutées servent seulement à garder le même trajet.",
@@ -441,6 +487,8 @@ export const translations = {
     routeCheck: "Check route hazards",
     routeLoading: "Calculating route...",
     routeError: "Could not calculate the route. Check location and connection.",
+    routeServiceDown:
+      "The service is temporarily unavailable. Try again in a few minutes.",
     routeRisk: "Route risk",
     routeRiskLow: "low",
     routeRiskModerate: "moderate",
@@ -499,6 +547,8 @@ export const translations = {
     removePhoto: "Remove photo",
     photoUploading: "Uploading photo...",
     photoUploadError: "Failed to upload photo.",
+    positionUncertain:
+      "Your position is not precise enough yet. Wait a moment or move into the open so the report lands on the right road.",
     photoTooLarge: "Image must be smaller than 5 MB.",
     characterCount: "Character count",
     step: "Step",
@@ -585,6 +635,26 @@ export const translations = {
     chooseSeverityHint: "Choose the severity",
     votePrompt: "Have you passed here?",
     confidenceHelp: "Confidence drops over time without new confirmations.",
+    driveStart: "Start",
+    driveStop: "Stop",
+    driveMute: "Mute",
+    driveUnmute: "Unmute",
+    driveSafety:
+      "Do not touch the screen while driving. Keep the app open to get alerts.",
+    drivePaused:
+      "Alerts were paused while you were outside the app. They are back on.",
+    driveWaitingGps: "Waiting for GPS...",
+    driveGpsLost: "GPS signal lost. Alerts are paused.",
+    driveOffRoute: "Off route. Recalculating...",
+    driveArrived: "You have arrived.",
+    driveNothingAhead: "No reported hazard ahead",
+    driveOtherHazard: "Other hazard",
+    driveMetersUnit: "m",
+    driveConfirmedAgo: "Confirmed {age}",
+    driveReportedAgo: "Reported {age}",
+    driveMoreHazards: "+{count} more",
+    driveHint:
+      "“Start” warns you about reported hazards ahead. It does not give turn-by-turn directions.",
     routeDetails: "Details",
     googleMapsStopsHint:
       "Google Maps follows the route you chose. The added stops are only there to keep the same path.",

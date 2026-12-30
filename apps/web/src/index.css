@@ -697,6 +697,20 @@ body {
     0 2px 8px rgb(15 40 60 / 30%);
 }
 
+/* While driving, the dot becomes an arrow in the direction of travel. */
+.t3adi-user-dot.is-driving {
+  width: 34px;
+  height: 34px;
+}
+
+.t3adi-user-dot.is-driving::before {
+  position: absolute;
+  inset: 5px 7px 7px;
+  background: #ffffff;
+  clip-path: polygon(50% 0, 100% 100%, 50% 74%, 0 100%);
+  content: "";
+}
+
 .t3adi-place-pin {
   pointer-events: none;
   filter: drop-shadow(0 3px 6px rgb(15 40 60 / 35%));
@@ -802,6 +816,12 @@ body {
   display: flex;
   flex-direction: column;
   gap: 0.625rem;
+}
+
+/* Clear of the alert at the top and the trip bar at the bottom. */
+.map-control-panel.is-driving {
+  top: auto;
+  bottom: calc(7rem + env(safe-area-inset-bottom, 0px));
 }
 
 .map-zoom-group,

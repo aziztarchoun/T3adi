@@ -5,6 +5,14 @@ export interface LatLng {
   lng: number;
 }
 
+export interface UserLocation extends LatLng {
+  accuracy?: number;
+  /** Metres per second. */
+  speed?: number | null;
+  /** Degrees clockwise from north, when moving. */
+  heading?: number | null;
+}
+
 export type LocationStatus =
   | "idle"
   | "requesting"
@@ -18,6 +26,10 @@ const SAVED_LOCATION_KEY = "t3adi-user-location";
 const TUNISIA_BOUNDS = { south: 30.0, north: 37.6, west: 7.5, east: 11.6 };
 // Ignore GPS jitter so a parked phone does not redraw the page every second.
 const MIN_MOVE_METERS = 8;
+/** Beyond this error, a position cannot tell which road the user is on. */
+export const USELESS_ACCURACY_METERS = 100;
+// Good enough to follow a car, however precise the fix before it was.
+const USABLE_ACCURACY_METERS = 50;
 // A coarse network fix must not replace a recent precise one.
 const PRECISE_FIX_KEPT_MS = 20_000;
 
@@ -36,6 +48,15 @@ function metersBetween(first: LatLng, second: LatLng) {
     (first.lng - second.lng) * 111_000 * Math.cos((first.lat * Math.PI) / 180);
   return Math.hypot(x, y);
 }
+
+function bearingBetween(from: LatLng, to: LatLng) {
+  const x = (to.lng - from.lng) * Math.cos((from.lat * Math.PI) / 180);
+  const degrees = (Math.atan2(x, to.lat - from.lat) * 180) / Math.PI;
+  return (degrees + 360) % 360;
+}
+
+// 200 km/h. Faster than this is a GPS jump, not a car.
+const MAX_SPEED = 56;
 
 /** Last known position. Only good for choosing where the map opens. */
 export function readSavedLocation(): LatLng | null {
@@ -56,12 +77,15 @@ export function readSavedLocation(): LatLng | null {
  * fix: a made-up position would start routes and reports in the wrong place.
  */
 export function useUserLocation() {
-  const [location, setLocation] = useState<LatLng | null>(null);
+  const [location, setLocation] = useState<UserLocation | null>(null);
   const [status, setStatus] = useState<LocationStatus>("idle");
   const watchIdRef = useRef<number | null>(null);
   const lastFixRef = useRef<(LatLng & { accuracy: number; at: number }) | null>(
     null,
   );
+
+  // Time of the last usable position, including those too close to redraw for.
+  const lastFixAtRef = useRef(0);
 
   const stop = useCallback(() => {
     if (watchIdRef.current !== null) {
@@ -91,22 +115,44 @@ export function useUserLocation() {
         at: Date.now(),
       };
       if (!isWithinTunisia(fix)) {
-        stop();
+        // The watch keeps running: this may be one bad fix during a trip.
+        lastFixRef.current = null;
         setLocation(null);
         setStatus("outside");
         return;
       }
       const last = lastFixRef.current;
       if (last) {
-        const isCoarser = fix.accuracy > last.accuracy * 3;
+        const isCoarser =
+          fix.accuracy > USABLE_ACCURACY_METERS &&
+          fix.accuracy > last.accuracy * 3;
         if (isCoarser && fix.at - last.at < PRECISE_FIX_KEPT_MS) return;
-        if (metersBetween(last, fix) < MIN_MOVE_METERS) {
-          lastFixRef.current = { ...fix, lat: last.lat, lng: last.lng };
-          return;
-        }
+      }
+      if (fix.accuracy <= USELESS_ACCURACY_METERS) {
+        lastFixAtRef.current = fix.at;
+      }
+      const isStill = last && metersBetween(last, fix) < MIN_MOVE_METERS;
+      // A clearly better fix is passed on even when the position is the same.
+      if (isStill && fix.accuracy * 2 > last.accuracy) {
+        last.at = fix.at;
+        return;
       }
       lastFixRef.current = fix;
-      setLocation({ lat: fix.lat, lng: fix.lng });
+      // Some phones leave out speed and heading, so derive them.
+      const moved = last ? metersBetween(last, fix) : 0;
+      const seconds = last ? Math.max(0.5, (fix.at - last.at) / 1000) : 0;
+      setLocation({
+        lat: fix.lat,
+        lng: fix.lng,
+        accuracy: fix.accuracy,
+        speed:
+          coords.speed ?? (last ? Math.min(MAX_SPEED, moved / seconds) : null),
+        heading: Number.isFinite(coords.heading)
+          ? coords.heading
+          : last && !isStill
+            ? bearingBetween(last, fix)
+            : null,
+      });
       setStatus("active");
       try {
         localStorage.setItem(
@@ -154,7 +200,7 @@ export function useUserLocation() {
 
   useEffect(() => stop, [stop]);
 
-  return { location, status, request, setManualLocation };
+  return { location, status, request, setManualLocation, lastFixAtRef };
 }
 
 /** True when the browser already allows location, so no prompt is needed. */

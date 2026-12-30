@@ -1,13 +1,17 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, MapMouseEvent } from "maplibre-gl";
 import type { FeatureCollection } from "geojson";
 import type { ReportDto, RouteOptionDto } from "@road-safety-map/shared";
 import type { ReportBounds } from "../api/reports";
+import type { UserLocation } from "../hooks/useUserLocation";
 
 const TUNIS_CENTER: [number, number] = [10.1815, 36.8065];
 const DEFAULT_ZOOM = 12;
 const USER_LOCATION_ZOOM = 14;
+const DRIVING_ZOOM = 16;
+// The map moves every second while driving, so load a wider area less often.
+const DRIVING_BOUNDS_MAX_AGE_MS = 45_000;
 // The app covers Tunisia only. Keeping the view inside this box also cuts
 // tile requests outside the country.
 const TUNISIA_MAX_BOUNDS: [[number, number], [number, number]] = [
@@ -85,7 +89,9 @@ async function loadMarkerImages(map: maplibregl.Map): Promise<void> {
 
 interface MapViewProps {
   reports: ReportDto[];
-  userLocation?: { lat: number; lng: number } | null;
+  userLocation?: UserLocation | null;
+  /** Keeps the map on the car, facing the direction of travel. */
+  driving?: boolean;
   /** Where the map opens, before anything else moves it. */
   initialCenter?: { lat: number; lng: number } | null;
   onLocateRequest?: () => void;
@@ -232,6 +238,7 @@ function addMapLayers(map: maplibregl.Map) {
 export default memo(function MapView({
   reports,
   userLocation,
+  driving = false,
   initialCenter,
   onLocateRequest,
   onMapClick,
@@ -271,6 +278,13 @@ export default memo(function MapView({
   const endpointMarkersRef = useRef<maplibregl.Marker[]>([]);
   const highlightMarkerRef = useRef<maplibregl.Marker | null>(null);
   const hasCenteredOnUserRef = useRef(false);
+  const isFollowingRef = useRef(false);
+  const isDrivingRef = useRef(driving);
+  isDrivingRef.current = driving;
+  const drivingAreaRef = useRef<{
+    bounds: maplibregl.LngLatBounds;
+    at: number;
+  } | null>(null);
   // A chosen place or route decides the view, not a late GPS fix.
   const isMapInUseRef = useRef(false);
   isMapInUseRef.current = Boolean(placePin || routes?.length);
@@ -334,7 +348,25 @@ export default memo(function MapView({
     let moveTimeout: number | undefined;
 
     const emitBounds = () => {
-      const bounds = map.getBounds();
+      let bounds = map.getBounds();
+      if (isDrivingRef.current) {
+        const loaded = drivingAreaRef.current;
+        if (
+          loaded &&
+          Date.now() - loaded.at < DRIVING_BOUNDS_MAX_AGE_MS &&
+          loaded.bounds.contains(bounds.getSouthWest()) &&
+          loaded.bounds.contains(bounds.getNorthEast())
+        ) {
+          return;
+        }
+        const height = bounds.getNorth() - bounds.getSouth();
+        const width = bounds.getEast() - bounds.getWest();
+        bounds = new maplibregl.LngLatBounds(
+          [bounds.getWest() - width, bounds.getSouth() - height],
+          [bounds.getEast() + width, bounds.getNorth() + height],
+        );
+        drivingAreaRef.current = { bounds, at: Date.now() };
+      }
       callbacksRef.current.onBoundsChange?.({
         south: bounds.getSouth(),
         west: bounds.getWest(),
@@ -348,7 +380,15 @@ export default memo(function MapView({
     };
 
     const handleClick = (event: MapMouseEvent) => {
-      if (!map.getLayer("reports-points")) return;
+      // Markers and routes are drawn a moment after the map appears. Until
+      // then, a tap can only mean the place itself.
+      if (!map.getLayer("reports-points")) {
+        callbacksRef.current.onMapClick?.({
+          lat: event.lngLat.lat,
+          lng: event.lngLat.lng,
+        });
+        return;
+      }
       const cluster = map.queryRenderedFeatures(event.point, {
         layers: ["reports-clusters", "reports-cluster-count"],
       })[0];
@@ -427,7 +467,10 @@ export default memo(function MapView({
       });
     });
     map.on("click", handleClick);
-    map.on("dragstart", () => callbacksRef.current.onMapDrag?.());
+    map.on("dragstart", () => {
+      isFollowingRef.current = false;
+      callbacksRef.current.onMapDrag?.();
+    });
     map.on("moveend", handleMoveEnd);
 
     // Keep the canvas in sync with the container: window resizing, mobile
@@ -554,17 +597,19 @@ export default memo(function MapView({
             .addTo(map);
           endpointMarkersRef.current.push(marker);
         };
-        addEndpoint("A", "#0f283c", [start[1], start[0]]);
+        // While driving, the start marker would cover the car.
+        if (!driving) addEndpoint("A", "#0f283c", [start[1], start[0]]);
         addEndpoint("B", "#03ab82", [end[1], end[0]]);
       }
     }
-  }, [routes, routeIndex, selectedRoute, mapReady]);
+  }, [routes, routeIndex, selectedRoute, mapReady, driving]);
 
   // Fit the map to every option once, so switching between them compares
   // routes on the same view.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady || !routesKey) return;
+    // While driving the map follows the car. It shows the trip again after.
+    if (!map || !mapReady || !routesKey || driving) return;
     const points = (routesRef.current ?? []).flatMap((route) => route.geometry);
     if (points.length === 0) return;
     let south = Number.POSITIVE_INFINITY;
@@ -596,10 +641,11 @@ export default memo(function MapView({
           right: isRtl ? cardSide : controlsSide,
         },
         maxZoom: 15,
+        bearing: 0,
         duration: 600,
       },
     );
-  }, [routesKey, mapReady]);
+  }, [routesKey, mapReady, driving]);
 
   // Search result pans the map.
   useEffect(() => {
@@ -615,7 +661,7 @@ export default memo(function MapView({
   // Pin on the chosen place. On phones, keep it clear of the bottom card.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady || !placePin) return;
+    if (!map || !placePin) return;
     const element = document.createElement("div");
     element.className = "t3adi-place-pin";
     element.innerHTML =
@@ -631,7 +677,7 @@ export default memo(function MapView({
     return () => {
       marker.remove();
     };
-  }, [placePin, mapReady]);
+  }, [placePin]);
 
   // The blue dot follows the user. The map only moves for the first position,
   // so a driver can look around without being pulled back.
@@ -650,13 +696,42 @@ export default memo(function MapView({
     if (!userMarkerRef.current) {
       const element = document.createElement("div");
       element.className = "t3adi-user-dot";
-      userMarkerRef.current = new maplibregl.Marker({ element })
+      userMarkerRef.current = new maplibregl.Marker({
+        element,
+        rotationAlignment: "map",
+      })
         .setLngLat([userLocation.lng, userLocation.lat])
         .addTo(map);
     } else {
       userMarkerRef.current.setLngLat([userLocation.lng, userLocation.lat]);
     }
+    userMarkerRef.current.setRotation(userLocation.heading ?? 0);
   }, [userLocation, mapReady]);
+
+  const followUser = useCallback(() => {
+    const map = mapRef.current;
+    if (!map || !userLocation) return;
+    const { heading } = userLocation;
+    map.easeTo({
+      center: [userLocation.lng, userLocation.lat],
+      zoom: DRIVING_ZOOM,
+      ...(heading == null ? {} : { bearing: heading }),
+      // The car sits low on the screen, leaving room for the road ahead.
+      offset: [0, map.getContainer().clientHeight * 0.18],
+      duration: 900,
+      easing: (progress) => progress,
+    });
+  }, [userLocation]);
+
+  useEffect(() => {
+    isFollowingRef.current = driving;
+    drivingAreaRef.current = null;
+    userMarkerRef.current?.getElement().classList.toggle("is-driving", driving);
+  }, [driving]);
+
+  useEffect(() => {
+    if (driving && mapReady && isFollowingRef.current) followUser();
+  }, [driving, mapReady, followUser]);
 
   // Pulsing ring on the newly submitted report marker.
   useEffect(() => {
@@ -681,7 +756,10 @@ export default memo(function MapView({
   return (
     <div className="map-stage relative h-full w-full">
       <div ref={containerRef} className="maplibre-map h-full w-full" />
-      <div className="map-control-panel" aria-label={mapLabels.mapControls}>
+      <div
+        className={`map-control-panel${driving ? " is-driving" : ""}`}
+        aria-label={mapLabels.mapControls}
+      >
         <div className="map-zoom-group">
           <button
             type="button"
@@ -734,6 +812,11 @@ export default memo(function MapView({
             onClick={() => {
               if (!userLocation) {
                 onLocateRequest?.();
+                return;
+              }
+              if (driving) {
+                isFollowingRef.current = true;
+                followUser();
                 return;
               }
               mapRef.current?.flyTo({
