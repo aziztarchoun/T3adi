@@ -38,6 +38,8 @@ interface SearchRouteBarProps {
   onClear: () => void;
   onRouteRequest: (place: Place) => void;
   onRouteClose: () => void;
+  /** Lets the page hide what would cover the list of places. */
+  onPanelChange: (open: boolean) => void;
   filtersOpen?: boolean;
   onFiltersToggle?: () => void;
   filterCount?: number;
@@ -57,6 +59,7 @@ export default function SearchRouteBar({
   onClear,
   onRouteRequest,
   onRouteClose,
+  onPanelChange,
   filtersOpen = false,
   onFiltersToggle,
   filterCount = 0,
@@ -195,6 +198,7 @@ export default function SearchRouteBar({
   }[searchStatus];
   const showPanel =
     panelOpen && (isMobile || items.length > 0 || statusMessage !== null);
+  useEffect(() => onPanelChange(showPanel), [onPanelChange, showPanel]);
 
   function handleRouteToggle() {
     if (routeActive) {
@@ -505,7 +509,13 @@ export default function SearchRouteBar({
           createPortal(
             <div
               ref={panelRef}
-              className="fixed bottom-0 left-0 right-0 z-[1350] flex flex-col bg-[#F8F8F6]"
+              // Covers the map only for search results. Before typing, the map
+              // stays in view so a place can be tapped on it.
+              className={`fixed left-0 right-0 z-[1350] flex flex-col bg-[#F8F8F6] ${
+                trimmed && !isPlaceQuery
+                  ? "bottom-0"
+                  : "max-h-[calc(100dvh-4rem)] rounded-b-[18px] shadow-[0_4px_20px_rgb(15_40_60/20%)]"
+              }`}
               style={{ top: "4rem", paddingTop: "4.5rem" }}
             >
               <div className="flex-1 overflow-y-auto overscroll-contain">

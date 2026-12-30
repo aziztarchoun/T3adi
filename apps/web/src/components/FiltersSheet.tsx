@@ -1,6 +1,7 @@
 import type { ReportSeverity, ReportType } from "@road-safety-map/shared";
 import { REPORT_SEVERITIES, REPORT_TYPES } from "@road-safety-map/shared";
 import BottomSheet from "./BottomSheet";
+import HazardIcon from "./HazardIcon";
 import type { Translation } from "../i18n";
 
 const WEB_BASE_URL =
@@ -9,83 +10,6 @@ const WEB_BASE_URL =
       env?: Record<string, string | undefined>;
     }
   ).env?.BASE_URL ?? "/";
-
-const TYPE_ICONS: Record<ReportType, React.ReactNode> = {
-  flooding: (
-    <svg
-      aria-hidden="true"
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-    >
-      <path d="M2 15c2-3 5-3 7 0s5 3 7 0 3-2 6 0" />
-      <path d="M2 20c2-3 5-3 7 0s5 3 7 0" />
-    </svg>
-  ),
-  pothole: (
-    <svg
-      aria-hidden="true"
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-    >
-      <rect x="2" y="9" width="20" height="6" rx="1.5" />
-      <ellipse cx="12" cy="12" rx="4" ry="1.8" />
-    </svg>
-  ),
-  blocked: (
-    <svg
-      aria-hidden="true"
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-    >
-      <rect x="2" y="8" width="20" height="8" rx="2" />
-      <path d="M8 10l8 4M16 10l-8 4" />
-    </svg>
-  ),
-  accident_obstacle: (
-    <svg
-      aria-hidden="true"
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M10.3 3.5L2 20h20L13.7 3.5a2 2 0 0 0-3.4 0Z" />
-      <path d="M12 10v4M12 17h.01" />
-    </svg>
-  ),
-  other: (
-    <svg
-      aria-hidden="true"
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="currentColor"
-    >
-      <circle cx="5" cy="12" r="1.6" />
-      <circle cx="12" cy="12" r="1.6" />
-      <circle cx="19" cy="12" r="1.6" />
-    </svg>
-  ),
-};
 
 export interface FilterChipsContentProps {
   typeFilter: ReportType | "all";
@@ -124,7 +48,7 @@ export function FilterChipsContent({
                 onClick={() => onTypeChange(selected ? "all" : type)}
                 className={`filter-chip ${selected ? "filter-chip-selected" : "filter-chip-idle"}`}
               >
-                {TYPE_ICONS[type]}
+                <HazardIcon type={type} size={18} />
                 <span>{copy.type[type]}</span>
               </button>
             );

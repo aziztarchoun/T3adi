@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   REPORT_SEVERITIES,
+  REPORT_TYPES,
   type CreateReportInput,
   type ReportSeverity,
   type ReportType,
@@ -8,6 +9,7 @@ import {
 import { uploadReportPhoto } from "../api/reports";
 import { type Language, translations } from "../i18n";
 import { signUrl } from "../utils/signs";
+import HazardIcon from "./HazardIcon";
 
 interface ReportFormProps {
   onSubmit: (input: CreateReportInput) => Promise<void>;
@@ -17,59 +19,6 @@ interface ReportFormProps {
   /** The position is too rough to place a report on the right road. */
   positionUncertain: boolean;
   language: Language;
-}
-
-const typeOptions = [
-  { value: "flooding", icon: "flooding" },
-  { value: "pothole", icon: "pothole" },
-  { value: "blocked", icon: "blocked" },
-  { value: "accident_obstacle", icon: "accident" },
-  { value: "other", icon: "other" },
-] as const;
-
-function HazardIcon({ type }: { type: (typeof typeOptions)[number]["icon"] }) {
-  if (type === "accident") {
-    return (
-      <svg
-        aria-hidden="true"
-        width="26"
-        height="26"
-        viewBox="0 0 24 24"
-        fill="currentColor"
-        className="shrink-0"
-      >
-        <path d="M10.4 3h3.2l1.5 4.8H8.9ZM8.2 10.2h7.6l1.5 4.8H6.7ZM3 17.8h18v2.7H3Z" />
-      </svg>
-    );
-  }
-
-  const paths: Record<string, React.ReactNode> = {
-    flooding: (
-      <path d="M3 7.5q2.25-3 4.5 0t4.5 0 4.5 0 4.5 0M3 13q2.25-3 4.5 0t4.5 0 4.5 0 4.5 0M3 18.5q2.25-3 4.5 0t4.5 0 4.5 0 4.5 0" />
-    ),
-    pothole: <path d="M2 8.5h5l1.5 5 3 3 3.5-1.5 2-6.5h5" />,
-    blocked: (
-      <path d="M3 7h18v6.5H3ZM9 13.5l4-6.5M15 13.5l4-6.5M6.5 13.5V20M17.5 13.5V20" />
-    ),
-    other: <path d="M12 4v9.5M12 19v.2" />,
-  };
-
-  return (
-    <svg
-      aria-hidden="true"
-      width="26"
-      height="26"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="shrink-0"
-    >
-      {paths[type]}
-    </svg>
-  );
 }
 
 export default function ReportForm({
@@ -228,19 +177,19 @@ export default function ReportForm({
             role="radiogroup"
             aria-label={copy.hazardType}
           >
-            {typeOptions.map((option, index) => {
-              const selected = type === option.value;
+            {REPORT_TYPES.map((option, index) => {
+              const selected = type === option;
               return (
                 <button
-                  key={option.value}
+                  key={option}
                   type="button"
                   role="radio"
                   aria-checked={selected}
-                  onClick={() => setType(option.value)}
+                  onClick={() => setType(option)}
                   className={`${tileBase} min-h-[68px] flex-col justify-center gap-1 px-1 py-1.5 text-center text-[14px] font-semibold leading-tight ${index < 3 ? "col-span-2" : "col-span-3"} ${selected ? tileSelected : tileUnselected}`}
                 >
-                  <HazardIcon type={option.icon} />
-                  {copy.type[option.value]}
+                  <HazardIcon type={option} size={26} />
+                  {copy.type[option]}
                 </button>
               );
             })}

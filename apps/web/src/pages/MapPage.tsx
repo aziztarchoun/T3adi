@@ -122,6 +122,7 @@ export default function MapPage() {
     ReportSeverity | "all"
   >("all");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [searchPanelOpen, setSearchPanelOpen] = useState(false);
   const [moderationOpen, setModerationOpen] = useState(false);
   const [offlineToast, setOfflineToast] = useState<"queued" | "flushed" | null>(
     null,
@@ -169,17 +170,18 @@ export default function MapPage() {
   }, [queryClient]);
 
   useEffect(() => {
-    if (!reportFormOpen && !selectedReport) return;
+    if (!reportFormOpen && !selectedReport && !filtersOpen) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       setReportFormOpen(false);
       setSelectedReport(null);
+      setFiltersOpen(false);
     };
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [reportFormOpen, selectedReport]);
+  }, [reportFormOpen, selectedReport, filtersOpen]);
 
   // Ask for the position without a prompt when the driver already agreed.
   useEffect(() => {
@@ -441,7 +443,7 @@ export default function MapPage() {
   // Forget a trip that waits for the GPS once the user moves on, or it would
   // open by itself later. When the user has to choose a start, it is kept.
   const dropWaitingTrip = useCallback(() => {
-    if (locationStatus === "idle" || locationStatus === "requesting") {
+    if (locationStatus === "requesting") {
       setPendingDestination(null);
     }
   }, [locationStatus]);
@@ -579,6 +581,7 @@ export default function MapPage() {
               void planRoute(destination, routeStart)
             }
             onRouteClose={cancelRoute}
+            onPanelChange={setSearchPanelOpen}
             filtersOpen={filtersOpen}
             onFiltersToggle={() => setFiltersOpen((v) => !v)}
             filterCount={
@@ -587,7 +590,7 @@ export default function MapPage() {
             }
           />
 
-          {routeStart && !routeState && (
+          {routeStart && !routeState && !searchPanelOpen && (
             <div className="flex items-center gap-2 rounded-[14px] bg-white py-1 pe-1 ps-3 text-[14px] text-[#0F283C] shadow-[0_2px_10px_rgb(15_40_60/18%)]">
               <span className="min-w-0 flex-1 truncate">
                 {copy.routeStart} : <strong>{routeStart.name}</strong>
@@ -617,7 +620,8 @@ export default function MapPage() {
 
           {pendingDestination &&
             locationStatus !== "requesting" &&
-            !locationPromptOpen && (
+            !locationPromptOpen &&
+            !searchPanelOpen && (
               <p
                 role="status"
                 className="rounded-[14px] bg-[#FFF4D6] px-3 py-2.5 text-[14px] font-semibold text-[#0F283C] shadow-[0_2px_10px_rgb(15_40_60/18%)]"

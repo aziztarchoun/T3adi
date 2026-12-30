@@ -47,12 +47,45 @@ describe("offline report queue", () => {
     expect(hasQueuedReports()).toBe(true);
   });
 
-  it("flushes queued reports when the browser comes back online", async () => {
+  it("sends reports left over from an earlier visit on startup", async () => {
     enqueueReport(sampleReport);
     const submitFn = vi.fn().mockResolvedValue(undefined);
     const onFlush = vi.fn();
 
     const stop = registerOnlineFlush(onFlush, submitFn);
+
+    await vi.waitFor(() => expect(onFlush).toHaveBeenCalledWith(1));
+    expect(hasQueuedReports()).toBe(false);
+    stop();
+  });
+
+  it("sends each report once when two flushes overlap", async () => {
+    enqueueReport(sampleReport);
+    const submitFn = vi.fn().mockResolvedValue(undefined);
+
+    await Promise.all([flushQueue(submitFn), flushQueue(submitFn)]);
+
+    expect(submitFn).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a report added while another is being sent", async () => {
+    enqueueReport(sampleReport);
+    const submitFn = vi.fn().mockImplementationOnce(async () => {
+      enqueueReport(sampleReport);
+    });
+
+    expect(await flushQueue(submitFn)).toBe(1);
+    expect(hasQueuedReports()).toBe(true);
+  });
+
+  it("flushes queued reports when the browser comes back online", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    enqueueReport(sampleReport);
+    const submitFn = vi.fn().mockResolvedValue(undefined);
+    const onFlush = vi.fn();
+
+    const stop = registerOnlineFlush(onFlush, submitFn);
+    expect(submitFn).not.toHaveBeenCalled();
     window.dispatchEvent(new Event("online"));
 
     await vi.waitFor(() => {

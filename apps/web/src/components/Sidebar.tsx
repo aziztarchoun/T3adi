@@ -92,8 +92,8 @@ export default function Sidebar({
         aria-label={copy.menu}
         aria-hidden={!open}
         dir={language === "ar" ? "rtl" : "ltr"}
-        className={`t3adi-sidebar fixed right-0 top-0 z-[1500] h-full w-80 transform overflow-y-auto text-[#F8F8F6] shadow-[0_0_28px_rgba(15,40,60,0.35)] transition-transform duration-200 ${
-          open ? "translate-x-0" : "translate-x-full"
+        className={`t3adi-sidebar fixed right-0 top-0 z-[1500] h-full w-80 transform overflow-y-auto text-[#F8F8F6] shadow-[0_0_28px_rgba(15,40,60,0.35)] transition-[transform,visibility] duration-200 ${
+          open ? "visible translate-x-0" : "invisible translate-x-full"
         }`}
       >
         {/* Header */}

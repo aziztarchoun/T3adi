@@ -44,46 +44,57 @@ export function clearQueue(): void {
   localStorage.removeItem(QUEUE_KEY);
 }
 
+let activeFlush: Promise<number> | null = null;
+
 /**
- * Flush queued reports when the device comes back online.
- * Returns the number of reports that were successfully submitted.
- * Failed reports are left in the queue for retry.
+ * Send the queued reports. Returns the number that were sent.
+ * Failed reports are left in the queue for retry. Calls made while a flush is
+ * running share its result, so a report is never sent twice.
  */
-export async function flushQueue(
+export function flushQueue(
   submitFn: (input: CreateReportInput) => Promise<unknown>,
 ): Promise<number> {
-  const queue = readQueue();
-  if (queue.length === 0) return 0;
+  activeFlush ??= sendQueue(submitFn).finally(() => {
+    activeFlush = null;
+  });
+  return activeFlush;
+}
 
+async function sendQueue(
+  submitFn: (input: CreateReportInput) => Promise<unknown>,
+): Promise<number> {
   let sent = 0;
-  const remaining: QueuedReport[] = [];
-
-  for (const item of queue) {
+  for (const item of readQueue()) {
     try {
       await submitFn(item.input);
-      sent++;
     } catch {
-      remaining.push(item);
+      continue;
     }
+    sent++;
+    // Read again: a report may have been added while this one was sent.
+    writeQueue(readQueue().filter(({ id }) => id !== item.id));
   }
-
-  writeQueue(remaining);
   return sent;
 }
 
 /**
- * Register an online listener that calls the provided flush function when the
- * device reconnects. Call the returned function to remove the listener.
+ * Send queued reports now, in case the app was closed while offline, and each
+ * time the device reconnects. Call the returned function to stop.
  */
 export function registerOnlineFlush(
   onFlush: (count: number) => void,
   submitFn: (input: CreateReportInput) => Promise<unknown>,
 ): () => void {
+  let stopped = false;
   const handler = async () => {
     const count = await flushQueue(submitFn);
-    if (count > 0) onFlush(count);
+    if (count > 0 && !stopped) onFlush(count);
   };
 
   window.addEventListener("online", handler);
-  return () => window.removeEventListener("online", handler);
+  if (navigator.onLine) void handler();
+  return () => {
+    stopped = true;
+    window.removeEventListener("online", handler);
+  };
 }
