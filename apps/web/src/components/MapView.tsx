@@ -636,7 +636,7 @@ export default memo(function MapView({
       {
         padding: {
           top: 160,
-          bottom: isWide ? 60 : Math.min(270, clientHeight * 0.42),
+          bottom: isWide ? 60 : Math.min(330, clientHeight * 0.42),
           left: isRtl ? controlsSide : cardSide,
           right: isRtl ? cardSide : controlsSide,
         },

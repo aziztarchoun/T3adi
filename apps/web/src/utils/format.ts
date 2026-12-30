@@ -1,0 +1,42 @@
+import type { ReportDto } from "@road-safety-map/shared";
+import type { Language, Translation } from "../i18n";
+
+// Tunisia writes Arabic with Latin digits.
+const numberLocale: Record<Language, string> = {
+  ar: "ar-TN",
+  fr: "fr",
+  en: "en",
+};
+
+export function formatKilometers(
+  meters: number,
+  language: Language,
+  copy: Translation,
+) {
+  const kilometers = new Intl.NumberFormat(numberLocale[language], {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(meters / 1_000);
+  return `${kilometers} ${copy.routeKmUnit}`;
+}
+
+/** Time since a report was made or last confirmed, such as "il y a 20 min". */
+export function formatReportAge(
+  report: Pick<ReportDto, "createdAt" | "lastConfirmedAt">,
+  language: Language,
+): string | null {
+  const minutes = Math.floor(
+    (Date.now() -
+      new Date(report.lastConfirmedAt ?? report.createdAt).getTime()) /
+      60_000,
+  );
+  if (!Number.isFinite(minutes)) return null;
+  const elapsed = Math.max(0, minutes);
+  return new Intl.RelativeTimeFormat(numberLocale[language], {
+    numeric: "auto",
+    style: "short",
+  }).format(
+    elapsed < 60 ? -elapsed : -Math.floor(elapsed / 60),
+    elapsed < 60 ? "minute" : "hour",
+  );
+}

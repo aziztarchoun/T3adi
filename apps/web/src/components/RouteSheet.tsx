@@ -1,28 +1,15 @@
 import { useMemo, useRef, useState, type TouchEvent } from "react";
-import type {
-  ReportDto,
-  RouteHazard,
-  RouteOptionDto,
-} from "@road-safety-map/shared";
+import type { ReportDto, RouteOptionDto } from "@road-safety-map/shared";
 import { useIsMobile } from "../hooks/useIsMobile";
 import type { Language, Translation } from "../i18n";
+import { formatKilometers, formatReportAge } from "../utils/format";
 import { googleMapsDirectionsUrl } from "../utils/googleMapsDirections";
+import { placeHazards, summarizeHazards } from "../utils/routeHazards";
+import { signUrl } from "../utils/signs";
+import RoadStrip from "./RoadStrip";
 import type { RouteSelection } from "./SearchRouteBar";
 
 const SWIPE_PIXELS = 30;
-
-const WEB_BASE_URL =
-  (
-    import.meta as ImportMeta & {
-      env?: Record<string, string | undefined>;
-    }
-  ).env?.BASE_URL ?? "/";
-
-const riskBadgeStyle: Record<RouteOptionDto["riskLabel"], string> = {
-  low: "bg-[#D9F2E1] text-[#14532D]",
-  moderate: "bg-[#FDDD8A] text-[#0F283C]",
-  high: "bg-red-100 text-red-800",
-};
 
 interface RouteSheetProps {
   routeState: RouteSelection;
@@ -45,32 +32,6 @@ function formatDuration(seconds: number, copy: Translation): string {
   return rest > 0
     ? `${hours} ${copy.routeHoursShort} ${rest} ${copy.routeMinutesShort}`
     : `${hours} ${copy.routeHoursShort}`;
-}
-
-function formatDistance(meters: number, copy: Translation): string {
-  if (meters < 1000) return `${Math.round(meters)} m`;
-  return `${(meters / 1000).toFixed(1)} ${copy.routeKmUnit}`;
-}
-
-function formatRelativeAge(
-  createdAt: string,
-  lastConfirmedAt: string | null,
-  language: Language,
-): string {
-  const timestamp = lastConfirmedAt ?? createdAt;
-  const elapsedMinutes = Math.max(
-    0,
-    Math.floor((Date.now() - new Date(timestamp).getTime()) / 60_000),
-  );
-  if (!Number.isFinite(elapsedMinutes)) return "";
-  const unit =
-    elapsedMinutes < 60
-      ? { value: -elapsedMinutes, unit: "minute" as const }
-      : { value: -Math.floor(elapsedMinutes / 60), unit: "hour" as const };
-  return new Intl.RelativeTimeFormat(language, { numeric: "auto" }).format(
-    unit.value,
-    unit.unit,
-  );
 }
 
 export default function RouteSheet({
@@ -97,24 +58,15 @@ export default function RouteSheet({
     [routeState],
   );
 
+  const placedHazards = useMemo(
+    () => routeState.routes.map(placeHazards),
+    [routeState.routes],
+  );
+
   const selectedRoute =
     routeState.routes[routeState.selectedIndex] ?? routeState.routes[0];
   if (!selectedRoute) return null;
 
-  const verdictLevel: RouteOptionDto["riskLabel"] =
-    selectedRoute.riskLabel === "low" &&
-    selectedRoute.hazards.some(
-      ({ report }: RouteHazard) =>
-        report.severity === "dangerous" || report.severity === "blocked",
-    )
-      ? "moderate"
-      : selectedRoute.riskLabel;
-
-  const verdictLabels = {
-    low: copy.routeVerdictClear,
-    moderate: copy.routeVerdictCaution,
-    high: copy.routeVerdictHigh,
-  };
   const riskLabels = {
     low: copy.routeRiskLow,
     moderate: copy.routeRiskModerate,
@@ -137,11 +89,13 @@ export default function RouteSheet({
     if (recommendedRoute.durationSeconds <= fastestRoute.durationSeconds) {
       return copy.routeRecommendFastest;
     }
+    const fastestHazards =
+      placedHazards[routeState.routes.indexOf(fastestRoute)] ?? [];
     const recommendedHazardIds = new Set(
-      recommendedRoute.hazards.map((h: RouteHazard) => h.report.id),
+      placedHazards[0]?.map(({ report }) => report.id),
     );
-    const avoidedCount = fastestRoute.hazards.filter(
-      (h: RouteHazard) => !recommendedHazardIds.has(h.report.id),
+    const avoidedCount = fastestHazards.filter(
+      ({ report }) => !recommendedHazardIds.has(report.id),
     ).length;
     const extraSeconds =
       recommendedRoute.durationSeconds - fastestRoute.durationSeconds;
@@ -160,8 +114,10 @@ export default function RouteSheet({
       .replace("{time}", extraTime);
   }
 
+  // French puts a space before a colon.
+  const colon = language === "fr" ? " : " : ": ";
   const recommendationReason = getRecommendationReason();
-  const hazardCount = selectedRoute.hazards.length;
+  const hazards = placedHazards[routeState.routes.indexOf(selectedRoute)] ?? [];
   // Desktop has room beside the map, so the details are always shown there.
   const showDetails = expanded || !isMobile;
 
@@ -193,7 +149,7 @@ export default function RouteSheet({
               style={{ fontFamily: "var(--font-display)" }}
               className="text-[19px] font-extrabold leading-tight text-[#0F283C]"
             >
-              {verdictLabels[verdictLevel]}
+              {summarizeHazards(hazards, copy)}
             </h2>
             <p
               dir="auto"
@@ -202,6 +158,13 @@ export default function RouteSheet({
               {routeState.originName ?? copy.yourLocation} →{" "}
               {routeState.destinationName}
             </p>
+            {recommendationReason && (
+              <p className="mt-1 text-[14px] font-semibold leading-snug text-[#0F283C]">
+                {selectedRoute !== recommendedRoute &&
+                  `${copy.routeRecommended}${colon}`}
+                {recommendationReason}
+              </p>
+            )}
           </div>
           <button
             type="button"
@@ -229,42 +192,44 @@ export default function RouteSheet({
         <div
           role="radiogroup"
           aria-label={copy.routeAlternatives}
-          className="flex gap-2"
+          className="flex flex-col gap-2"
         >
           {routeState.routes.map((route, index) => {
             const selected = route === selectedRoute;
+            const name =
+              index === 0
+                ? copy.routeRecommended
+                : `${copy.routeAlternative} ${index}`;
             return (
               <button
                 key={index}
                 type="button"
                 role="radio"
                 aria-checked={selected}
+                aria-label={[
+                  routeState.routes.length > 1 ? name : null,
+                  formatDuration(route.durationSeconds, copy),
+                  formatKilometers(route.distanceMeters, language, copy),
+                  summarizeHazards(placedHazards[index] ?? [], copy),
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
                 onClick={() => onRouteIndexChange(index)}
-                className={`min-w-0 flex-1 rounded-[14px] px-3 py-2 text-start transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2 ${
+                className={`flex items-center gap-4 rounded-[14px] border-2 px-3 py-2 text-start transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2 ${
                   selected
-                    ? "border-2 border-[#0F283C] bg-[#FFF4D6]"
-                    : "border-2 border-[#E3E7E9] bg-white hover:border-[#8795A0]"
+                    ? "border-[#0F283C] bg-[#FFF4D6]"
+                    : "border-[#C9D1D6] bg-white hover:border-[#8795A0]"
                 }`}
               >
-                {routeState.routes.length > 1 && (
-                  <span className="block truncate text-[12.5px] leading-snug text-[#4B5B68]">
-                    {index === 0
-                      ? copy.routeRecommended
-                      : `${copy.routeAlternative} ${index}`}
-                  </span>
-                )}
-                <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                  <strong className="text-[17px] leading-snug text-[#0F283C]">
+                <RoadStrip hazards={placedHazards[index] ?? []} />
+                {/* Same width on every row, so the roads line up. */}
+                <span className="min-w-[5.25rem] shrink-0 text-end">
+                  <strong className="block whitespace-nowrap text-[17px] leading-snug text-[#0F283C]">
                     {formatDuration(route.durationSeconds, copy)}
                   </strong>
-                  <span
-                    className={`rounded-full px-2 py-[3px] text-[12px] font-bold leading-tight ${riskBadgeStyle[route.riskLabel]}`}
-                  >
-                    {riskLabels[route.riskLabel]}
+                  <span className="block whitespace-nowrap text-[14px] leading-snug text-[#4B5B68]">
+                    {formatKilometers(route.distanceMeters, language, copy)}
                   </span>
-                </span>
-                <span className="block text-[13px] leading-snug text-[#4B5B68]">
-                  {formatDistance(route.distanceMeters, copy)}
                 </span>
               </button>
             );
@@ -292,7 +257,7 @@ export default function RouteSheet({
             href={directionsUrl}
             target="_blank"
             rel="noreferrer"
-            className="flex min-h-12 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[14px] bg-[#0F283C] px-2 text-[15px] font-bold text-white no-underline transition-colors hover:bg-[#1a3a52] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#FBB615]"
+            className="flex min-h-12 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[14px] border-[1.5px] border-[#8795A0] bg-white px-2 text-[15px] font-bold text-[#0F283C] no-underline transition-colors hover:bg-[#F1F4F5] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C]"
           >
             <svg
               aria-hidden="true"
@@ -316,7 +281,7 @@ export default function RouteSheet({
             onClick={() => onExpandedChange(!expanded)}
             className="flex min-h-12 min-w-12 shrink-0 items-center justify-center gap-1 rounded-[14px] border border-[#C9D1D6] bg-white px-2.5 text-[15px] font-bold text-[#0F283C] transition-colors hover:bg-[#F1F4F5] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] md:hidden"
           >
-            {hazardCount > 0 && <span>{hazardCount}</span>}
+            {hazards.length > 0 && <span>{hazards.length}</span>}
             <svg
               aria-hidden="true"
               className={expanded ? "rotate-180" : ""}
@@ -336,45 +301,40 @@ export default function RouteSheet({
 
         {showDetails && (
           <>
-            {recommendationReason && (
-              <p className="text-[14.5px] leading-snug text-[#4B5B68]">
-                {copy.routeRecommended} : {recommendationReason}
-              </p>
-            )}
-            {/* hazard rows */}
-            {selectedRoute.hazards.length > 0 && (
+            {hazards.length > 0 && (
               <div>
-                {selectedRoute.hazards.map((hazard) => (
+                {hazards.map(({ report, along }) => (
                   <button
-                    key={hazard.report.id}
+                    key={report.id}
                     type="button"
-                    onClick={() => onHazardSelect(hazard.report)}
-                    className="flex w-full items-center gap-3 border-t border-[#E3E7E9] py-1 text-start focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2"
-                    style={{ minHeight: "52px" }}
+                    onClick={() => onHazardSelect(report)}
+                    className="flex min-h-14 w-full items-center gap-3 border-t border-[#C9D1D6] py-1.5 text-start focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C]"
                   >
                     <img
-                      src={`${WEB_BASE_URL}assets/markers/${hazard.report.severity}-${hazard.report.type}.png`}
+                      src={signUrl(report)}
                       alt=""
-                      aria-hidden="true"
-                      className="h-[34px] w-[34px] shrink-0 object-contain"
+                      className="h-10 w-10 shrink-0"
                     />
-                    <span className="flex flex-1 flex-col gap-[1px]">
+                    <span className="flex min-w-0 flex-1 flex-col">
                       <strong className="text-[15px] leading-snug text-[#0F283C]">
-                        {copy.type[hazard.report.type]} ·{" "}
-                        {copy.severityLabel[hazard.report.severity]}
+                        {copy.type[report.type]},{" "}
+                        {copy.severityLabel[report.severity]}
                       </strong>
-                      <span className="text-[13.5px] leading-snug text-[#4B5B68]">
-                        {Math.round(hazard.distanceMeters)} m ·{" "}
-                        {formatRelativeAge(
-                          hazard.report.createdAt,
-                          hazard.report.lastConfirmedAt,
-                          language,
-                        )}
+                      <span className="text-[14px] leading-snug text-[#4B5B68]">
+                        {[
+                          copy.routeFromStart.replace(
+                            "{distance}",
+                            formatKilometers(along, language, copy),
+                          ),
+                          formatReportAge(report, language),
+                        ]
+                          .filter(Boolean)
+                          .join(copy.listSeparator)}
                       </span>
                     </span>
                     <svg
                       aria-hidden="true"
-                      className="shrink-0 text-[#0F283C]"
+                      className="shrink-0 text-[#0F283C] rtl:rotate-180"
                       width="18"
                       height="18"
                       viewBox="0 0 24 24"
@@ -391,12 +351,11 @@ export default function RouteSheet({
               </div>
             )}
 
-            {selectedRoute.hazards.length === 0 && (
-              <p className="text-[15px] font-semibold text-[#15803D]">
-                {copy.routeNoHazards}
-              </p>
-            )}
-
+            <p className="text-[14px] text-[#0F283C]">
+              {copy.routeRisk}
+              {colon}
+              <strong>{riskLabels[selectedRoute.riskLabel]}</strong>
+            </p>
             {/* score help */}
             <button
               type="button"

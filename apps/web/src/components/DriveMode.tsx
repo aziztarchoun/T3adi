@@ -19,6 +19,7 @@ import {
   roundDistance,
 } from "../utils/drive";
 import type { DriveSound } from "../utils/driveSound";
+import { formatKilometers, formatReportAge } from "../utils/format";
 import { signUrl } from "../utils/signs";
 
 const REFRESH_MS = 45_000;
@@ -60,28 +61,9 @@ const warningStyle: Record<ReportDto["severity"], string> = {
 
 const COUNTDOWN_DASHES = 10;
 const displayFont = { fontFamily: "var(--font-display)" };
-// Tunisia writes Arabic with Latin digits.
-const numberLocale: Record<Language, string> = {
-  ar: "ar-TN",
-  fr: "fr",
-  en: "en",
-};
-
 function formatAge(report: ReportDto, language: Language, copy: Translation) {
-  const minutes = Math.floor(
-    (Date.now() -
-      new Date(report.lastConfirmedAt ?? report.createdAt).getTime()) /
-      60_000,
-  );
-  if (!Number.isFinite(minutes)) return null;
-  const elapsed = Math.max(0, minutes);
-  const age = new Intl.RelativeTimeFormat(numberLocale[language], {
-    numeric: "auto",
-    style: "short",
-  }).format(
-    elapsed < 60 ? -elapsed : -Math.floor(elapsed / 60),
-    elapsed < 60 ? "minute" : "hour",
-  );
+  const age = formatReportAge(report, language);
+  if (!age) return null;
   return (
     report.lastConfirmedAt ? copy.driveConfirmedAgo : copy.driveReportedAgo
   ).replace("{age}", age);
@@ -279,11 +261,7 @@ export default function DriveMode({
   function formatDistance(meters: number) {
     const rounded = roundDistance(meters);
     if (rounded < 1_000) return `${rounded} ${copy.driveMetersUnit}`;
-    const kilometers = new Intl.NumberFormat(numberLocale[language], {
-      minimumFractionDigits: 1,
-      maximumFractionDigits: 1,
-    }).format(meters / 1_000);
-    return `${kilometers} ${copy.routeKmUnit}`;
+    return formatKilometers(meters, language, copy);
   }
 
   function hazardName({ type }: ReportDto) {
