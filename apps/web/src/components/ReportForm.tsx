@@ -7,13 +7,7 @@ import {
 } from "@road-safety-map/shared";
 import { uploadReportPhoto } from "../api/reports";
 import { type Language, translations } from "../i18n";
-
-const WEB_BASE_URL =
-  (
-    import.meta as ImportMeta & {
-      env?: Record<string, string | undefined>;
-    }
-  ).env?.BASE_URL ?? "/";
+import { signUrl } from "../utils/signs";
 
 interface ReportFormProps {
   onSubmit: (input: CreateReportInput) => Promise<void>;
@@ -53,9 +47,7 @@ function HazardIcon({ type }: { type: (typeof typeOptions)[number]["icon"] }) {
     flooding: (
       <path d="M3 7.5q2.25-3 4.5 0t4.5 0 4.5 0 4.5 0M3 13q2.25-3 4.5 0t4.5 0 4.5 0 4.5 0M3 18.5q2.25-3 4.5 0t4.5 0 4.5 0 4.5 0" />
     ),
-    pothole: (
-      <path d="M2 8.5h5l1.5-2.5h6L16.5 8H20v11H4ZM12 10a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6Z" />
-    ),
+    pothole: <path d="M2 8.5h5l1.5 5 3 3 3.5-1.5 2-6.5h5" />,
     blocked: (
       <path d="M3 7h18v6.5H3ZM9 13.5l4-6.5M15 13.5l4-6.5M6.5 13.5V20M17.5 13.5V20" />
     ),
@@ -160,20 +152,19 @@ export default function ReportForm({
 
   const submitDisabled =
     isSubmitting || !type || !severity || positionUncertain;
-  const showPhotoField = !!photoFile || !!photoPreview || !!uploadError;
-  const showDescriptionField = descriptionOpen || description.length > 0;
-  const anyOptionalOpen = showPhotoField || showDescriptionField;
 
   const tileBase =
     "flex items-center rounded-[14px] border-2 transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2";
   const tileUnselected =
     "border-[#C9D1D6] bg-white text-[#0F283C] hover:border-[#8795A0]";
   const tileSelected = "border-[#0F283C] bg-[#FFF4D6] text-[#0F283C]";
+  const optionalButton =
+    "flex min-h-[52px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-[14px] border border-dashed border-[#8795A0] bg-white px-3 py-2 text-[15px] font-semibold text-[#0F283C] hover:border-[#0F283C]";
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col bg-white">
       {/* Header */}
-      <div className="flex flex-col gap-3 px-[18px] pb-4 pt-3">
+      <div className="px-[18px] pb-3">
         <div className="flex items-center justify-between -me-2.5">
           <h2
             style={{ fontFamily: "var(--font-display)" }}
@@ -222,7 +213,7 @@ export default function ReportForm({
       </div>
 
       {/* Scrollable content */}
-      <div className="flex flex-col gap-[18px] px-[18px]">
+      <div className="flex flex-col gap-4 px-[18px]">
         {/* Type */}
         <section aria-labelledby="report-type-heading">
           <h2
@@ -233,11 +224,11 @@ export default function ReportForm({
             {copy.hazardType}
           </h2>
           <div
-            className="grid grid-cols-2 gap-2"
+            className="grid grid-cols-6 gap-2"
             role="radiogroup"
             aria-label={copy.hazardType}
           >
-            {typeOptions.map((option) => {
+            {typeOptions.map((option, index) => {
               const selected = type === option.value;
               return (
                 <button
@@ -246,7 +237,7 @@ export default function ReportForm({
                   role="radio"
                   aria-checked={selected}
                   onClick={() => setType(option.value)}
-                  className={`${tileBase} min-h-14 gap-2.5 px-3 py-1.5 text-start text-[15px] font-semibold leading-snug ${option.value === "other" ? "col-span-2" : ""} ${selected ? tileSelected : tileUnselected}`}
+                  className={`${tileBase} min-h-[68px] flex-col justify-center gap-1 px-1 py-1.5 text-center text-[14px] font-semibold leading-tight ${index < 3 ? "col-span-2" : "col-span-3"} ${selected ? tileSelected : tileUnselected}`}
                 >
                   <HazardIcon type={option.icon} />
                   {copy.type[option.value]}
@@ -266,7 +257,7 @@ export default function ReportForm({
             {copy.severity}
           </h2>
           <div
-            className="grid grid-cols-4 gap-2"
+            className="grid grid-cols-2 gap-2"
             role="radiogroup"
             aria-label={copy.severity}
           >
@@ -279,13 +270,13 @@ export default function ReportForm({
                   role="radio"
                   aria-checked={selected}
                   onClick={() => setSeverity(option)}
-                  className={`${tileBase} min-h-[84px] flex-col justify-center gap-1.5 px-0.5 py-2 text-[12.5px] font-bold leading-tight ${selected ? tileSelected : tileUnselected}`}
+                  className={`${tileBase} min-h-[60px] gap-2 px-2.5 py-1.5 text-start text-[clamp(14px,4.3vw,16px)] font-bold leading-tight ${selected ? tileSelected : tileUnselected}`}
                 >
+                  {/* The sign other drivers will see for this report. */}
                   <img
-                    src={`${WEB_BASE_URL}assets/markers/${option}-other.png`}
+                    src={signUrl({ severity: option, type: type ?? "other" })}
                     alt=""
-                    aria-hidden="true"
-                    className="h-[38px] w-[38px] object-contain"
+                    className="h-[clamp(36px,11.7vw,44px)] w-[clamp(36px,11.7vw,44px)] shrink-0"
                   />
                   {copy.severityLabel[option]}
                 </button>
@@ -304,193 +295,109 @@ export default function ReportForm({
             {copy.reportOptionalDetails}
           </h2>
 
-          {anyOptionalOpen ? (
-            <div className="space-y-3">
-              {/* Photo area */}
-              {showPhotoField ? (
-                <div>
-                  {photoPreview ? (
-                    <div className="relative overflow-hidden rounded-[14px] border border-[#C9D1D6]">
-                      <img
-                        src={photoPreview}
-                        alt={copy.photoProof}
-                        className="h-36 w-full object-cover"
-                      />
-                      <button
-                        type="button"
-                        onClick={handleRemovePhoto}
-                        className="absolute end-2 top-2 rounded-lg bg-[#0F283C]/85 px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#0F283C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                      >
-                        {copy.removePhoto}
-                      </button>
-                    </div>
-                  ) : (
-                    <label className="flex min-h-[52px] cursor-pointer items-center justify-center gap-2 rounded-[14px] border border-dashed border-[#8795A0] bg-white px-3 py-2 text-[15px] font-semibold text-[#0F283C] hover:border-[#0F283C] focus-within:ring-[3px] focus-within:ring-[#0F283C]">
-                      <svg
-                        aria-hidden="true"
-                        width="20"
-                        height="20"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        className="shrink-0"
-                      >
-                        <path d="M4 8h3.5l1.5-2.5h6L16.5 8H20v11H4ZM12 10a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6Z" />
-                      </svg>
-                      {copy.addPhoto}
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        capture="environment"
-                        className="sr-only"
-                        onChange={handlePhotoSelect}
-                      />
-                    </label>
-                  )}
-                  {uploadError && (
-                    <p
-                      role="alert"
-                      className="mt-1.5 text-xs font-semibold text-red-700"
-                    >
-                      {uploadError}
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <label className="flex min-h-[52px] cursor-pointer items-center justify-center gap-2 rounded-[14px] border border-dashed border-[#8795A0] bg-white px-3 py-2 text-[15px] font-semibold text-[#0F283C] hover:border-[#0F283C] focus-within:ring-[3px] focus-within:ring-[#0F283C]">
-                  <svg
-                    aria-hidden="true"
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="shrink-0"
-                  >
-                    <path d="M4 8h3.5l1.5-2.5h6L16.5 8H20v11H4ZM12 10a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6Z" />
-                  </svg>
-                  {copy.addPhoto}
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    capture="environment"
-                    className="sr-only"
-                    onChange={handlePhotoSelect}
-                  />
-                </label>
-              )}
-
-              {/* Description area */}
-              {showDescriptionField ? (
-                <div>
-                  <label
-                    htmlFor="report-description"
-                    className="mb-1 block text-xs font-semibold text-[#4B5B68]"
-                  >
-                    {copy.description}
-                  </label>
-                  <textarea
-                    id="report-description"
-                    value={description}
-                    onChange={(event) => setDescription(event.target.value)}
-                    rows={3}
-                    maxLength={200}
-                    placeholder={copy.descriptionPlaceholder}
-                    className="w-full resize-none rounded-[14px] border border-[#C9D1D6] bg-white px-3 py-2 text-sm text-[#0F283C] outline-none placeholder:text-[#4B5B68]/50 focus:border-[#0F283C] focus:ring-2 focus:ring-[#0F283C]/20"
-                  />
-                  <p
-                    className="mt-0.5 text-end text-[11px] text-[#4B5B68]"
-                    aria-live="polite"
-                  >
-                    {description.length}/200
-                  </p>
-                </div>
-              ) : (
+          <div className="space-y-3">
+            {photoPreview && (
+              <div className="relative overflow-hidden rounded-[14px] border border-[#C9D1D6]">
+                <img
+                  src={photoPreview}
+                  alt={copy.photoProof}
+                  className="h-36 w-full object-cover"
+                />
                 <button
                   type="button"
-                  onClick={() => setDescriptionOpen(true)}
-                  className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-[14px] border border-dashed border-[#8795A0] bg-white px-3 py-2 text-[15px] font-semibold text-[#0F283C] hover:border-[#0F283C] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C]"
+                  onClick={handleRemovePhoto}
+                  className="absolute end-2 top-2 min-h-11 rounded-[14px] bg-[#0F283C] px-3 text-[14px] font-bold text-white focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#FBB615]"
                 >
-                  <svg
-                    aria-hidden="true"
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    className="shrink-0"
-                  >
-                    <path d="M5 6h14M5 11h14M5 16h9" />
-                  </svg>
-                  {copy.description}
+                  {copy.removePhoto}
                 </button>
-              )}
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-2">
-              <label className="flex min-h-[52px] cursor-pointer items-center justify-center gap-2 rounded-[14px] border border-dashed border-[#8795A0] bg-white px-3 py-2 text-[15px] font-semibold text-[#0F283C] hover:border-[#0F283C] focus-within:ring-[3px] focus-within:ring-[#0F283C]">
-                <svg
-                  aria-hidden="true"
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="shrink-0"
-                >
-                  <path d="M4 8h3.5l1.5-2.5h6L16.5 8H20v11H4ZM12 10a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6Z" />
-                </svg>
-                {copy.addPhoto}
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  capture="environment"
-                  className="sr-only"
-                  onChange={handlePhotoSelect}
-                />
-              </label>
-
-              <button
-                type="button"
-                onClick={() => setDescriptionOpen(true)}
-                className="flex min-h-[52px] items-center justify-center gap-2 rounded-[14px] border border-dashed border-[#8795A0] bg-white px-3 py-2 text-[15px] font-semibold text-[#0F283C] hover:border-[#0F283C] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C]"
+              </div>
+            )}
+            {uploadError && (
+              <p
+                role="alert"
+                className="text-[14px] font-semibold text-[#B91C1C]"
               >
-                <svg
-                  aria-hidden="true"
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  className="shrink-0"
-                >
-                  <path d="M5 6h14M5 11h14M5 16h9" />
-                </svg>
-                {copy.description}
-              </button>
-            </div>
-          )}
+                {uploadError}
+              </p>
+            )}
+            {descriptionOpen && (
+              <div>
+                <textarea
+                  autoFocus
+                  aria-label={copy.description}
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
+                  rows={3}
+                  maxLength={200}
+                  placeholder={copy.descriptionPlaceholder}
+                  className="block w-full resize-none rounded-[14px] border border-[#8795A0] bg-white px-3 py-2 text-[16px] text-[#0F283C] outline-none placeholder:text-[#4B5B68] focus:border-[#0F283C] focus:ring-2 focus:ring-[#0F283C]"
+                />
+                <p className="mt-0.5 text-end text-[13px] text-[#4B5B68]">
+                  {description.length}/200
+                </p>
+              </div>
+            )}
+            {(!photoFile || !descriptionOpen) && (
+              <div className="flex gap-2">
+                {!photoFile && (
+                  <label
+                    className={`${optionalButton} focus-within:ring-[3px] focus-within:ring-[#0F283C]`}
+                  >
+                    <svg
+                      aria-hidden="true"
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="shrink-0"
+                    >
+                      <path d="M4 8h3.5l1.5-2.5h6L16.5 8H20v11H4ZM12 10a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6Z" />
+                    </svg>
+                    {copy.photoShort}
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      capture="environment"
+                      className="sr-only"
+                      onChange={handlePhotoSelect}
+                    />
+                  </label>
+                )}
+                {!descriptionOpen && (
+                  <button
+                    type="button"
+                    onClick={() => setDescriptionOpen(true)}
+                    className={`${optionalButton} focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C]`}
+                  >
+                    <svg
+                      aria-hidden="true"
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      className="shrink-0"
+                    >
+                      <path d="M5 6h14M5 11h14M5 16h9" />
+                    </svg>
+                    {copy.descriptionShort}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </section>
       </div>
 
       {/* Sticky footer: safety note + submit */}
-      <div className="sticky bottom-0 z-10 mt-[18px] bg-white px-[18px] pb-[calc(env(safe-area-inset-bottom,0px)+22px)] pt-3 shadow-[0_-1px_0_#C9D1D6]">
+      <div className="sticky bottom-0 z-10 mt-4 bg-white px-[18px] pb-[max(1rem,env(safe-area-inset-bottom,0px))] pt-3 shadow-[0_-1px_0_#C9D1D6]">
         <p className="mb-3 text-[13.5px] leading-snug text-[#4B5B68]">
           {copy.reportSafetyNote}
         </p>
@@ -532,7 +439,7 @@ export default function ReportForm({
               >
                 <path d="m5 12 4.5 4.5L19 7" />
               </svg>
-              {copy.confirmReport}
+              {copy.reportShort}
             </>
           )}
         </button>

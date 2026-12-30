@@ -19,8 +19,7 @@ import {
   roundDistance,
 } from "../utils/drive";
 import type { DriveSound } from "../utils/driveSound";
-
-const WEB_BASE_URL = import.meta.env.BASE_URL;
+import { signUrl } from "../utils/signs";
 
 const REFRESH_MS = 45_000;
 const REFRESH_AHEAD_METERS = 6_000;
@@ -67,10 +66,6 @@ const numberLocale: Record<Language, string> = {
   fr: "fr",
   en: "en",
 };
-
-function signUrl({ severity, type }: ReportDto) {
-  return `${WEB_BASE_URL}assets/markers/${severity}-${type}.svg`;
-}
 
 function formatAge(report: ReportDto, language: Language, copy: Translation) {
   const minutes = Math.floor(
