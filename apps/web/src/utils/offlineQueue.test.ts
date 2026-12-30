@@ -18,6 +18,7 @@ const sampleReport: CreateReportInput = {
 };
 
 afterEach(() => {
+  vi.useRealTimers();
   clearQueue();
   vi.restoreAllMocks();
 });
@@ -32,7 +33,7 @@ describe("offline report queue", () => {
 
     expect(sent).toBe(1);
     expect(submitFn).toHaveBeenCalledTimes(1);
-    expect(submitFn).toHaveBeenCalledWith(sampleReport);
+    expect(submitFn).toHaveBeenCalledWith({ ...sampleReport, ageSeconds: 0 });
     expect(hasQueuedReports()).toBe(false);
   });
 
@@ -57,6 +58,31 @@ describe("offline report queue", () => {
     await vi.waitFor(() => expect(onFlush).toHaveBeenCalledWith(1));
     expect(hasQueuedReports()).toBe(false);
     stop();
+  });
+
+  it("sends how long ago a saved report was made", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    enqueueReport(sampleReport);
+    vi.setSystemTime(Date.now() + 5 * 60 * 60 * 1_000);
+    const submitFn = vi.fn().mockResolvedValue(undefined);
+
+    await flushQueue(submitFn);
+
+    expect(submitFn).toHaveBeenCalledWith({
+      ...sampleReport,
+      ageSeconds: 5 * 60 * 60,
+    });
+  });
+
+  it("drops a report too old to be shown", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    enqueueReport(sampleReport);
+    vi.setSystemTime(Date.now() + 91 * 24 * 60 * 60 * 1_000);
+    const submitFn = vi.fn();
+
+    expect(await flushQueue(submitFn)).toBe(0);
+    expect(submitFn).not.toHaveBeenCalled();
+    expect(hasQueuedReports()).toBe(false);
   });
 
   it("sends each report once when two flushes overlap", async () => {

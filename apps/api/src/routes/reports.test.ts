@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import { createServer, type Server as HttpServer } from "node:http";
 import type { Server } from "node:http";
 import path from "node:path";
+import type { ReportDto } from "@road-safety-map/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { createApp } from "../index.js";
 import {
@@ -292,6 +293,74 @@ describe("reports API", () => {
     expect(second.id).toBe(first.id);
     expect(second.confirmationCount).toBeGreaterThanOrEqual(
       first.confirmationCount,
+    );
+  });
+
+  it("dates a report saved offline from when it was made", async () => {
+    const baseUrl = await startServer();
+    // A new place on each run, so earlier runs can't be merged into it.
+    const lat = 34 + Math.random();
+    const lng = 9 + Math.random();
+    const send = async (
+      device: string,
+      body: { type: string; ageSeconds?: number; lat?: number },
+    ) => {
+      const response = await fetch(`${baseUrl}/api/reports`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Device-Token": `late-${device}`,
+        },
+        body: JSON.stringify({ lat, lng, severity: "dangerous", ...body }),
+      });
+      const report = (await response.json()) as ReportDto;
+      return { status: response.status, report };
+    };
+    const minutesOld = (date: string | null) =>
+      Math.round((Date.now() - new Date(date ?? 0).getTime()) / 60_000);
+    const hour = 60 * 60;
+
+    const late = await send("a", { type: "flooding", ageSeconds: 5 * hour });
+    expect(late.status).toBe(201);
+    expect(minutesOld(late.report.createdAt)).toBe(300);
+    expect(minutesOld(late.report.lastConfirmedAt)).toBe(300);
+    // Half of the way from fresh (2 h) to expired (8 h).
+    expect(late.report.confidence).toBe(32);
+
+    // Another driver who reported it at the same time, also offline.
+    const same = await send("b", { type: "flooding", ageSeconds: 5 * hour });
+    expect(same.report.id).toBe(late.report.id);
+    expect(same.report.confirmationCount).toBe(2);
+    expect(minutesOld(same.report.lastConfirmedAt)).toBe(300);
+
+    // A flood seen now is not the one from five hours ago.
+    const current = await send("c", { type: "flooding" });
+    expect(current.report.id).not.toBe(late.report.id);
+    expect(minutesOld(current.report.lastConfirmedAt)).toBe(0);
+
+    // A late confirmation doesn't make a newer report look older.
+    const merged = await send("d", { type: "flooding", ageSeconds: 600 });
+    expect(merged.report.id).toBe(current.report.id);
+    expect(minutesOld(merged.report.lastConfirmedAt)).toBe(0);
+
+    // Yesterday's flood is over: it is stored but not shown.
+    const old = await send("e", {
+      type: "flooding",
+      ageSeconds: 24 * hour,
+      lat: lat + 0.01,
+    });
+    expect(old.report.status).toBe("expired");
+    const listed = (await (
+      await fetch(
+        `${baseUrl}/api/reports?south=${lat - 0.02}&north=${lat + 0.02}&west=${lng - 0.02}&east=${lng + 0.02}`,
+      )
+    ).json()) as Array<{ id: string }>;
+    const ids = listed.map(({ id }) => id);
+    expect(ids).toContain(late.report.id);
+    expect(ids).not.toContain(old.report.id);
+
+    expect((await send("f", { type: "other", ageSeconds: -1 })).status).toBe(
+      400,
     );
   });
 

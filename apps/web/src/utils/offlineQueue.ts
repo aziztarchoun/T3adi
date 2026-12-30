@@ -1,4 +1,7 @@
-import type { CreateReportInput } from "@road-safety-map/shared";
+import {
+  type CreateReportInput,
+  MAX_REPORT_AGE_SECONDS,
+} from "@road-safety-map/shared";
 
 const QUEUE_KEY = "t3adi-offline-queue";
 
@@ -65,12 +68,19 @@ async function sendQueue(
 ): Promise<number> {
   let sent = 0;
   for (const item of readQueue()) {
-    try {
-      await submitFn(item.input);
-    } catch {
-      continue;
+    const ageSeconds = Math.max(
+      0,
+      Math.round((Date.now() - new Date(item.queuedAt).getTime()) / 1_000),
+    );
+    // Past this age the server refuses it, and nobody would see it anyway.
+    if (ageSeconds <= MAX_REPORT_AGE_SECONDS) {
+      try {
+        await submitFn({ ...item.input, ageSeconds });
+      } catch {
+        continue;
+      }
+      sent++;
     }
-    sent++;
     // Read again: a report may have been added while this one was sent.
     writeQueue(readQueue().filter(({ id }) => id !== item.id));
   }
