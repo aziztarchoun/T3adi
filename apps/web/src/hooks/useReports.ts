@@ -41,6 +41,8 @@ export function useReports(
       }
     },
     staleTime: 30_000,
+    // Expired and cleared reports leave an open map without touching it.
+    refetchInterval: 60_000,
     placeholderData: keepPreviousData,
     retry: false,
   });

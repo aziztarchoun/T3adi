@@ -38,10 +38,12 @@ export const translations = {
     reportStatus: "الحالة",
     statusLabel: {
       active: "نشط",
-      resolved: "تم حلها",
+      resolved: "زال الخطر",
       expired: "منتهي الصلاحية",
       hidden: "مخفي",
     },
+    clearedHelp:
+      "إذا الخطر ما زال موجود، قول «ما زال موجودًا» باش يرجع للخريطة.",
     routePlanner: "تقييم الطريق",
     routeDestination: "الوجهة",
     routeDestinationPlaceholder:
@@ -269,10 +271,12 @@ export const translations = {
     reportStatus: "Statut",
     statusLabel: {
       active: "Actif",
-      resolved: "Résolu",
+      resolved: "Dégagé",
       expired: "Expiré",
       hidden: "Masqué",
     },
+    clearedHelp:
+      "Si le danger est encore là, « Toujours présent » le remet sur la carte.",
     routePlanner: "Évaluer un trajet",
     routeDestination: "Destination",
     routeDestinationPlaceholder:
@@ -511,10 +515,12 @@ export const translations = {
     reportStatus: "Status",
     statusLabel: {
       active: "Active",
-      resolved: "Resolved",
+      resolved: "Cleared",
       expired: "Expired",
       hidden: "Hidden",
     },
+    clearedHelp:
+      "If the hazard is still there, “Still there” puts it back on the map.",
     routePlanner: "Evaluate a route",
     routeDestination: "Destination",
     routeDestinationPlaceholder: "Search for a street, city, or place...",

@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { ReportDto, RouteRiskDto } from "@road-safety-map/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { pool } from "../db/client.js";
 import { createApp } from "../index.js";
 
 let server: Server;
@@ -318,6 +319,110 @@ describe("confidence", () => {
     const created = await report("reporter");
     expect(created).not.toHaveProperty("freshnessSummary");
     expect(typeof created.confidence).toBe("string");
+  });
+});
+
+describe("cleared reports", () => {
+  const listed = async ({ lat, lng, id }: ReportDto) => {
+    const response = await fetch(
+      `${baseUrl}/api/reports?south=${lat - 0.01}&north=${lat + 0.01}&west=${lng - 0.01}&east=${lng + 0.01}`,
+    );
+    const reports = (await response.json()) as ReportDto[];
+    return reports.find((other) => other.id === id);
+  };
+  // The only way to test an hour passing without waiting for it.
+  const letPass = (id: string, minutes: number) =>
+    pool.query(
+      `WITH report AS (
+         UPDATE reports SET
+           created_at = created_at - make_interval(mins => $2),
+           last_confirmed_at = last_confirmed_at - make_interval(mins => $2),
+           resolved_at = resolved_at - make_interval(mins => $2)
+         WHERE id = $1
+       )
+       UPDATE confirmations
+       SET created_at = created_at - make_interval(mins => $2)
+       WHERE report_id = $1`,
+      [id, minutes],
+    );
+
+  it("stay listed for an hour with the time, but are not hazards", async () => {
+    const created = await report("reporter");
+    expect(created.clearedAt).toBeNull();
+    expect(await hazardsAt(created)).toHaveLength(1);
+
+    await vote(created.id, "cleared", "reporter");
+    await letPass(created.id, 55);
+
+    const cleared = await listed(created);
+    expect(cleared?.status).toBe("resolved");
+    const age = Date.now() - new Date(cleared?.clearedAt ?? 0).getTime();
+    expect(Math.round(age / 60_000)).toBe(55);
+    expect(await hazardsAt(created)).toEqual([]);
+
+    await letPass(created.id, 6);
+    expect(await listed(created)).toBeUndefined();
+  });
+
+  it("come back with one still there, and then need new cleared answers", async () => {
+    const created = await report("reporter");
+    await vote(created.id, "cleared", "first");
+    await vote(created.id, "cleared", "second");
+
+    const back = await vote(created.id, "still_there", "driver");
+    expect(back).toMatchObject({ status: "active", clearedAt: null });
+    expect(await hazardsAt(created)).toHaveLength(1);
+
+    const third = await vote(created.id, "cleared", "third");
+    expect(third.status).toBe("active");
+    const fourth = await vote(created.id, "cleared", "fourth");
+    expect(fourth.status).toBe("resolved");
+  });
+
+  it("come back with a new report at the same place, however old they are", async () => {
+    const created = await report("reporter");
+    await letPass(created.id, 120);
+    await vote(created.id, "cleared", "reporter");
+    await letPass(created.id, 50);
+
+    const { lat, lng } = created;
+    const again = await report("driver", { lat, lng });
+    expect(again).toMatchObject({ id: created.id, status: "active" });
+  });
+
+  it("don't come back after an hour: a new report starts", async () => {
+    const created = await report("reporter");
+    await vote(created.id, "cleared", "reporter");
+    await letPass(created.id, 61);
+
+    const { lat, lng } = created;
+    const again = await report("driver", { lat, lng });
+    expect(again.id).not.toBe(created.id);
+  });
+
+  it("don't come back with an offline report from before the clearing", async () => {
+    const created = await report("reporter");
+    await letPass(created.id, 60);
+    await vote(created.id, "cleared", "reporter");
+    await letPass(created.id, 10);
+
+    const { lat, lng } = created;
+    const late = await report("offline", { lat, lng, ageSeconds: 40 * 60 });
+    // It joins the cleared report, so no second one appears either.
+    expect(late).toMatchObject({ id: created.id, status: "resolved" });
+    expect(await hazardsAt(created)).toEqual([]);
+
+    const after = await report("later", { lat, lng, ageSeconds: 5 * 60 });
+    expect(after).toMatchObject({ id: created.id, status: "active" });
+  });
+
+  it("don't count cleared answers from before someone vouched again", async () => {
+    const { id } = await report("reporter");
+    await vote(id, "cleared", "first");
+    await vote(id, "still_there", "driver");
+
+    expect((await vote(id, "cleared", "second")).status).toBe("active");
+    expect((await vote(id, "cleared", "third")).status).toBe("resolved");
   });
 });
 

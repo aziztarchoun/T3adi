@@ -76,6 +76,12 @@ export default function ReportDetailsSheet({
     onError: () => onToast("error"),
   });
 
+  const clearedAge =
+    report.clearedAt &&
+    formatReportAge(
+      { createdAt: report.clearedAt, lastConfirmedAt: null },
+      language,
+    );
   const photoFullUrl = getPhotoFullUrl(report.photoUrl);
 
   return (
@@ -88,7 +94,7 @@ export default function ReportDetailsSheet({
               src={`${WEB_BASE_URL}assets/markers/${report.severity}-${report.type}.png`}
               alt=""
               aria-hidden="true"
-              className="h-[60px] w-[60px] shrink-0 object-contain"
+              className={`h-[60px] w-[60px] shrink-0 object-contain ${report.status === "resolved" ? "opacity-45" : ""}`}
             />
             <div className="flex-1 min-w-0">
               <h2
@@ -132,8 +138,15 @@ export default function ReportDetailsSheet({
             >
               {report.status === "active"
                 ? formatConfidence(report, language, copy)
-                : copy.statusLabel[report.status]}
+                : [copy.statusLabel[report.status], clearedAge]
+                    .filter(Boolean)
+                    .join(" · ")}
             </p>
+            {report.status === "resolved" && (
+              <p className="text-[15px] leading-snug text-[#4B5B68]">
+                {copy.clearedHelp}
+              </p>
+            )}
             {report.status === "active" && (
               <p className="text-[15px] leading-snug text-[#4B5B68]">
                 {copy.confidenceReason[report.confidence].replace(

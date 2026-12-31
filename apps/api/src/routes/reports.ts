@@ -64,7 +64,12 @@ router.get("/", async (req, res, next) => {
       return res.status(400).json({ error: "Invalid report filters" });
     }
 
-    return res.json(await listReports(parsedBounds?.data, parsedFilters.data));
+    return res.json(
+      await listReports(parsedBounds?.data, {
+        ...parsedFilters.data,
+        includeCleared: true,
+      }),
+    );
   } catch (error) {
     return next(error);
   }

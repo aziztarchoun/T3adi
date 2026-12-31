@@ -823,8 +823,9 @@ export default function MapPage() {
             onClose={() => setSelectedReport(null)}
             onUpdated={(updated) => {
               setSelectedReport(updated);
-              // A cleared hazard changes the score of the trip on screen.
-              if (updated.status === "resolved" && routeState && place) {
+              // Clearing a hazard, or bringing it back, changes the trip.
+              const changed = updated.status !== selectedReport.status;
+              if (changed && routeState && place) {
                 void planRoute(place, routeStart);
               }
             }}
