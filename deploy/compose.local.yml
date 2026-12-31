@@ -3,4 +3,6 @@
 # without HTTPS.
 services:
   web:
+    build:
+      args: { VITE_TEST_LOCATIONS: "true" }
     ports: !override ["127.0.0.1:8088:80"]

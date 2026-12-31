@@ -47,7 +47,6 @@ import { translations, type Language } from "../i18n";
 import { createDriveSound, type DriveSound } from "../utils/driveSound";
 import { formatDate } from "../utils/format";
 import { enqueueReport, registerOnlineFlush } from "../utils/offlineQueue";
-import ModerationPage from "./ModerationPage";
 
 const DEFAULT_LOCATION = { lat: 36.8065, lng: 10.1815 };
 const PLACE_ZOOM: Record<Place["kind"], number> = {
@@ -63,8 +62,6 @@ const WEB_BASE_URL =
       env?: Record<string, string | undefined>;
     }
   ).env?.BASE_URL ?? "/";
-// The daily summary links to it (apps/api/src/services/dailySummary.ts).
-const MODERATION_HASH = "#moderation";
 
 interface MapPageProps {
   language: Language;
@@ -121,7 +118,6 @@ export default function MapPage({ language, onLanguageChange }: MapPageProps) {
   >("all");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [searchPanelOpen, setSearchPanelOpen] = useState(false);
-  const [moderationOpen, setModerationOpen] = useState(false);
   const [offlineToast, setOfflineToast] = useState<"queued" | "flushed" | null>(
     null,
   );
@@ -143,24 +139,6 @@ export default function MapPage({ language, onLanguageChange }: MapPageProps) {
       : { severity: reportSeverityFilter }),
   });
   const copy = translations[language];
-
-  useEffect(() => {
-    const openFromLink = () => {
-      if (window.location.hash === MODERATION_HASH) setModerationOpen(true);
-    };
-    openFromLink();
-    window.addEventListener("hashchange", openFromLink);
-    return () => window.removeEventListener("hashchange", openFromLink);
-  }, []);
-
-  function closeModeration() {
-    setModerationOpen(false);
-    // So that reloading doesn't open it again, and the link works again.
-    if (window.location.hash === MODERATION_HASH) {
-      const { pathname, search } = window.location;
-      window.history.replaceState(null, "", pathname + search);
-    }
-  }
 
   useEffect(() => {
     if (!actionMessage) return;
@@ -579,9 +557,7 @@ export default function MapPage({ language, onLanguageChange }: MapPageProps) {
           open={sidebarOpen}
           onClose={() => setSidebarOpen(false)}
           language={language}
-          onLanguageChange={onLanguageChange}
           onSelectTestLocation={handleSelectTestLocation}
-          onOpenModeration={() => setModerationOpen(true)}
         />
 
         {locationPromptOpen && (
@@ -977,24 +953,6 @@ export default function MapPage({ language, onLanguageChange }: MapPageProps) {
             </div>
           )}
       </div>
-
-      {moderationOpen && (
-        <div className="fixed inset-0 z-[2000] overflow-y-auto">
-          <div className="sticky top-0 z-10 flex justify-end bg-transparent p-3">
-            <button
-              type="button"
-              onClick={closeModeration}
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-900 text-lg font-bold text-white shadow-lg hover:bg-slate-700"
-              aria-label={copy.close}
-            >
-              ✕
-            </button>
-          </div>
-          <div className="-mt-14">
-            <ModerationPage language={language} />
-          </div>
-        </div>
-      )}
 
       {offlineToast && (
         <div className="fixed bottom-24 left-4 right-4 z-[1900] mx-auto flex max-w-md items-center gap-[10px] rounded-[14px] bg-[#0F283C] px-[14px] py-3 text-[15px] font-semibold text-white shadow-xl">

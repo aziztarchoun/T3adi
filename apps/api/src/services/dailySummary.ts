@@ -9,13 +9,13 @@ const CHECK_INTERVAL_MS = 5 * 60_000;
 // being sent can still be recorded.
 const TELEGRAM_TIMEOUT_MS = 5_000;
 const TELEGRAM_MAX_LENGTH = 4096;
-// Telegram ignores links after the 100th, and one goes to the moderation page.
-const MAX_LISTED = 99;
+// Telegram ignores links after the 100th.
+const MAX_LISTED = 100;
 // Any fixed number that no other lock uses.
 const SUMMARY_LOCK_ID = 7_383_235;
 
-// The owner reads French, the app's default language. The words match those of
-// the moderation page, in apps/web/src/i18n.
+// The owner reads French, the app's default language. The hazard names match
+// those in apps/web/src/i18n.
 const TYPE_LABELS: Record<ReportType, string> = {
   flooding: "Inondation",
   pothole: "Nid-de-poule",
@@ -45,12 +45,6 @@ function telegramSettings() {
   return token && chatId ? { token, chatId } : null;
 }
 
-function moderationUrl() {
-  const address = process.env.SITE_ADDRESS || "http://localhost:5173";
-  const site = address.startsWith("http") ? address : `https://${address}`;
-  return `${site}/#moderation`;
-}
-
 function describe({ type, lat, lng, reasons }: HiddenReport) {
   const place = `${lat.toFixed(5)},${lng.toFixed(5)}`;
   const why = reasons.map((reason) => REASON_LABELS[reason]).join(", ");
@@ -59,7 +53,6 @@ function describe({ type, lat, lng, reasons }: HiddenReport) {
 
 function writeSummary(reports: HiddenReport[]) {
   const count = reports.length;
-  const url = moderationUrl();
   const write = (listed: number) =>
     [
       count === 1
@@ -68,8 +61,6 @@ function writeSummary(reports: HiddenReport[]) {
       "",
       ...reports.slice(0, listed).map(describe),
       ...(listed < count ? [`• et ${count - listed} de plus`] : []),
-      "",
-      `Pour vérifier ou rétablir : <a href="${url}">${url}</a>`,
     ].join("\n");
 
   let listed = Math.min(count, MAX_LISTED);
@@ -143,7 +134,7 @@ export async function sendDailySummary(now = new Date()): Promise<boolean> {
       return false;
     }
 
-    // Like the moderation page, leaves out reports hidden over 90 days ago.
+    // Like the moderation list, leaves out reports hidden over 90 days ago.
     const { rows: reports } = await client.query<HiddenReport>(
       `WITH last_summary AS (
          SELECT (date_trunc('day', $1::timestamptz AT TIME ZONE 'Africa/Tunis'

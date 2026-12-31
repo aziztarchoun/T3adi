@@ -67,7 +67,6 @@ beforeEach(async () => {
   vi.stubEnv("MODERATOR_TOKEN", "summary-test-token");
   vi.stubEnv("TELEGRAM_BOT_TOKEN", TOKEN);
   vi.stubEnv("TELEGRAM_CHAT_ID", "42");
-  vi.stubEnv("SITE_ADDRESS", "example.tn");
   await forgetOldReports();
 });
 
@@ -147,7 +146,7 @@ describe("daily summary", () => {
     expect(messages).toEqual([]);
   });
 
-  it("gives the type, place and reasons, and links to moderation", async () => {
+  it("gives the type, place and reasons", async () => {
     const flood = await hide(await report());
     const pothole = await hide(await report("pothole"), "2020-03-10T13:00Z", [
       "offensive",
@@ -171,8 +170,6 @@ describe("daily summary", () => {
         "",
         `• Inondation, ${link(flood)} (faux, spam)`,
         `• Nid-de-poule, ${link(pothole)} (offensant)`,
-        "",
-        'Pour vérifier ou rétablir : <a href="https://example.tn/#moderation">https://example.tn/#moderation</a>',
       ].join("\n"),
     );
   });
@@ -287,7 +284,6 @@ describe("daily summary", () => {
     const text = messages[0]?.text.replace(/<[^>]+>/g, "") ?? "";
     expect(text.length).toBeLessThanOrEqual(4096);
     expect(text).toContain("201 signalements");
-    expect(text).toContain("https://example.tn/#moderation");
     const listed = text.match(/^• (?!et )/gm)?.length ?? 0;
     expect(listed).toBeGreaterThan(50);
     expect(text).toContain(`• et ${201 - listed} de plus`);

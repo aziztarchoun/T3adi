@@ -223,11 +223,30 @@ docker compose --env-file deploy/.env -f deploy/compose.yml stop db
 docker compose --env-file deploy/.env -f deploy/compose.yml start db
 ```
 
+## Restore a hidden report
+
+Flags hide reports without anyone checking them, so a true one can disappear.
+The website has no page to undo that. On the server, list the flagged and hidden
+reports:
+
+```bash
+sudo -u deploy bash -c '. /opt/t3adi/deploy/.env
+  curl -s -H "Authorization: Bearer $MODERATOR_TOKEN" \
+    "https://$SITE_ADDRESS/api/moderation/flags"'
+```
+
+Copy the `reportId` of the report, and put it in place of `REPORT_ID`:
+
+```bash
+sudo -u deploy bash -c '. /opt/t3adi/deploy/.env
+  curl -s -X POST -H "Authorization: Bearer $MODERATOR_TOKEN" \
+    "https://$SITE_ADDRESS/api/moderation/reports/REPORT_ID/unhide"'
+```
+
 ## Daily summary
 
 At 20:00 in Tunisia, a Telegram message in French lists the reports that flags
-hid since the last one, with a link to the moderation page. There is no message
-when nothing was hidden. If the server or Telegram is down at 20:00, the message
+hid since the last one. There is no message when nothing was hidden. If the server or Telegram is down at 20:00, the message
 leaves once both are back.
 
 1. In Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot` and
