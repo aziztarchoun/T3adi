@@ -106,11 +106,9 @@ shared site, deploy the API separately and add a repository variable named
 `VITE_API_BASE_URL` containing its public HTTPS URL. Local development uses
 the Vite proxy and does not need this variable.
 
-For a public launch, use a managed PostgreSQL/PostGIS provider with automated
-backups, deploy the API on a low-cost managed Node host, configure a custom
-HTTPS domain and production `CORS_ORIGIN`, and verify the API health/readiness
-endpoints before sharing the frontend widely. Do not use the development
-database or placeholder secrets from `.env.example` in production.
+The public site will move to a single server that runs the website, API and
+database under T3adi's own domain. [`deploy/README.md`](deploy/README.md)
+explains the setup, and how to try it on your computer.
 
 ## Project structure
 

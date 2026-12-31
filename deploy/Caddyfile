@@ -1,0 +1,26 @@
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	@api path /api/* /uploads/*
+	handle @api {
+		reverse_proxy api:4000
+	}
+
+	handle {
+		root * /srv
+		# Vite puts a hash of the content in these names, so they never change.
+		@hashed path_regexp ^/assets/[^/]+-[\w-]{8}\.(js|css)$
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		# Everything else can change with a release: check before reusing.
+		@other not path_regexp ^/assets/[^/]+-[\w-]{8}\.(js|css)$
+		header @other Cache-Control no-cache
+		file_server
+	}
+}

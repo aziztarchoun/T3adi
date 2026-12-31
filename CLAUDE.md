@@ -28,6 +28,9 @@ npm run dev:web          # Vite frontend on http://localhost:5173
 npm run db:migrate --workspace=apps/api   # apply new SQL migrations to DATABASE_URL
 npm run db:seed --workspace=apps/api      # add sample reports (local databases only)
 
+# Production setup on this computer, at http://localhost:8088 (see deploy/README.md)
+npm run prod:local
+
 # Build
 npm run build            # builds shared → api → web in order
 

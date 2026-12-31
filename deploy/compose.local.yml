@@ -1,0 +1,6 @@
+# Runs the production setup on a development computer, at
+# http://localhost:8088. Browsers allow location and offline use there
+# without HTTPS.
+services:
+  web:
+    ports: !override ["127.0.0.1:8088:80"]

@@ -5,6 +5,10 @@ node_modules/
 .env
 .env.local
 
+# Written by releases on the server
+deploy/.current-release
+deploy/.release.lock
+
 # Build output
 dist/
 build/
