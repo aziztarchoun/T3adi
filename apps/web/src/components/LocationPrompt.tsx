@@ -5,7 +5,6 @@ interface LocationPromptProps {
   copy: Translation;
   requesting: boolean;
   onAllow: () => void;
-  onUseTunis: () => void;
   onClose: () => void;
 }
 
@@ -13,7 +12,6 @@ export default function LocationPrompt({
   copy,
   requesting,
   onAllow,
-  onUseTunis,
   onClose,
 }: LocationPromptProps) {
   useEffect(() => {
@@ -25,65 +23,72 @@ export default function LocationPrompt({
   }, [onClose]);
 
   return (
-    <div
-      className="fixed inset-0 z-[1700] flex items-center justify-center bg-[#0F283C]/45 p-4"
-      onClick={onClose}
-    >
+    <>
+      <div
+        className="bottom-sheet-backdrop fixed inset-0 z-[1699] bg-[rgb(15_40_60/45%)]"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="location-prompt-title"
-        className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl"
-        onClick={(event) => event.stopPropagation()}
+        className="bottom-sheet-panel fixed inset-x-0 bottom-0 z-[1700] mx-auto max-w-[500px] rounded-t-[22px] bg-white px-5 pb-[max(1.75rem,env(safe-area-inset-bottom,0px))] pt-3 shadow-[0_-4px_20px_rgb(15_40_60/18%)]"
       >
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <div>
-            <h2
-              id="location-prompt-title"
-              className="text-xl font-bold text-slate-900"
-            >
-              {copy.locationPromptTitle}
-            </h2>
-            <p className="mt-3 text-sm leading-6 text-slate-700">
-              {copy.locationPromptBody}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={copy.close}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-xl text-slate-600 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+        <div
+          aria-hidden="true"
+          className="mx-auto mb-5 h-1 w-10 rounded-full bg-[#C9D1D6]"
+        />
+
+        <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-[20px] bg-[#FFF4D6]">
+          <svg
+            aria-hidden="true"
+            width="32"
+            height="32"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="#0F283C"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           >
-            <span aria-hidden="true">✕</span>
-          </button>
+            <path d="M12 2C8.1 2 5 5.1 5 9c0 5.3 7 13 7 13s7-7.7 7-13c0-3.9-3.1-7-7-7Z" />
+            <circle cx="12" cy="9" r="2.5" />
+          </svg>
         </div>
-        <div className="flex flex-col gap-2">
+
+        <h2
+          id="location-prompt-title"
+          style={{ fontFamily: "var(--font-display)" }}
+          className="mb-2 text-[26px] font-extrabold leading-tight text-[#0F283C]"
+        >
+          {copy.locationPromptTitle}
+        </h2>
+
+        <p className="mb-6 text-[15px] leading-relaxed text-[#4B5B68]">
+          {copy.locationPromptBody}
+        </p>
+
+        <div className="flex flex-col gap-2.5">
           <button
             type="button"
             onClick={onAllow}
             disabled={requesting}
-            className="min-h-12 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white shadow transition-colors hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 disabled:cursor-wait disabled:opacity-70"
+            className="min-h-[52px] rounded-[14px] bg-[#FBB615] px-4 text-[16px] font-bold text-[#0F283C] transition-colors hover:bg-[#E5A20A] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-[3px] disabled:cursor-wait disabled:opacity-70"
           >
             {requesting ? copy.locationRequesting : copy.allowLocation}
           </button>
           <button
             type="button"
-            onClick={onUseTunis}
-            disabled={requesting}
-            className="min-h-12 rounded-xl border border-slate-300 bg-slate-50 px-4 text-sm font-bold text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
-          >
-            {copy.useTunisTest}
-          </button>
-          <button
-            type="button"
             onClick={onClose}
             disabled={requesting}
-            className="min-h-11 rounded-xl bg-slate-200 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 disabled:opacity-60"
+            className="min-h-[52px] rounded-[14px] border border-[#C9D1D6] bg-white text-[15px] font-semibold text-[#4B5B68] transition-colors hover:bg-[#F1F4F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F283C] disabled:opacity-60"
           >
             {copy.continueWithoutLocation}
           </button>
         </div>
       </div>
-    </div>
+    </>
   );
 }

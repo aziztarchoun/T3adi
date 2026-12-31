@@ -2,13 +2,14 @@ import fs from "node:fs/promises";
 import { createServer, type Server as HttpServer } from "node:http";
 import type { Server } from "node:http";
 import path from "node:path";
+import type { ReportDto } from "@road-safety-map/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { createApp } from "../index.js";
 import {
   calculateConfidence,
   getReportFreshness,
 } from "../services/reports.js";
-import { cleanSearchName } from "./search.js";
+import { cleanSearchName } from "../services/search.js";
 
 const servers: Server[] = [];
 
@@ -292,6 +293,74 @@ describe("reports API", () => {
     expect(second.id).toBe(first.id);
     expect(second.confirmationCount).toBeGreaterThanOrEqual(
       first.confirmationCount,
+    );
+  });
+
+  it("dates a report saved offline from when it was made", async () => {
+    const baseUrl = await startServer();
+    // A new place on each run, so earlier runs can't be merged into it.
+    const lat = 34 + Math.random();
+    const lng = 9 + Math.random();
+    const send = async (
+      device: string,
+      body: { type: string; ageSeconds?: number; lat?: number },
+    ) => {
+      const response = await fetch(`${baseUrl}/api/reports`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Device-Token": `late-${device}`,
+        },
+        body: JSON.stringify({ lat, lng, severity: "dangerous", ...body }),
+      });
+      const report = (await response.json()) as ReportDto;
+      return { status: response.status, report };
+    };
+    const minutesOld = (date: string | null) =>
+      Math.round((Date.now() - new Date(date ?? 0).getTime()) / 60_000);
+    const hour = 60 * 60;
+
+    const late = await send("a", { type: "flooding", ageSeconds: 5 * hour });
+    expect(late.status).toBe(201);
+    expect(minutesOld(late.report.createdAt)).toBe(300);
+    expect(minutesOld(late.report.lastConfirmedAt)).toBe(300);
+    // Half of the way from fresh (2 h) to expired (8 h).
+    expect(late.report.confidence).toBe(32);
+
+    // Another driver who reported it at the same time, also offline.
+    const same = await send("b", { type: "flooding", ageSeconds: 5 * hour });
+    expect(same.report.id).toBe(late.report.id);
+    expect(same.report.confirmationCount).toBe(2);
+    expect(minutesOld(same.report.lastConfirmedAt)).toBe(300);
+
+    // A flood seen now is not the one from five hours ago.
+    const current = await send("c", { type: "flooding" });
+    expect(current.report.id).not.toBe(late.report.id);
+    expect(minutesOld(current.report.lastConfirmedAt)).toBe(0);
+
+    // A late confirmation doesn't make a newer report look older.
+    const merged = await send("d", { type: "flooding", ageSeconds: 600 });
+    expect(merged.report.id).toBe(current.report.id);
+    expect(minutesOld(merged.report.lastConfirmedAt)).toBe(0);
+
+    // Yesterday's flood is over: it is stored but not shown.
+    const old = await send("e", {
+      type: "flooding",
+      ageSeconds: 24 * hour,
+      lat: lat + 0.01,
+    });
+    expect(old.report.status).toBe("expired");
+    const listed = (await (
+      await fetch(
+        `${baseUrl}/api/reports?south=${lat - 0.02}&north=${lat + 0.02}&west=${lng - 0.02}&east=${lng + 0.02}`,
+      )
+    ).json()) as Array<{ id: string }>;
+    const ids = listed.map(({ id }) => id);
+    expect(ids).toContain(late.report.id);
+    expect(ids).not.toContain(old.report.id);
+
+    expect((await send("f", { type: "other", ageSeconds: -1 })).status).toBe(
+      400,
     );
   });
 
@@ -824,6 +893,143 @@ describe("reports API", () => {
       expect(await risk.json()).toEqual({
         error: "Unable to calculate route",
       });
+    } finally {
+      await stub.close();
+    }
+  });
+  it("retries without alternatives when the trip is too long for them", async () => {
+    const baseUrl = await startServer();
+    const requests: Array<Record<string, unknown>> = [];
+    const stub = createServer((req, res) => {
+      let raw = "";
+      req.on("data", (chunk) => (raw += chunk));
+      req.on("end", () => {
+        const body = JSON.parse(raw) as Record<string, unknown>;
+        requests.push(body);
+        const tooLong = "alternative_routes" in body;
+        res.statusCode = tooLong ? 400 : 200;
+        res.setHeader("Content-Type", "application/json");
+        res.end(
+          JSON.stringify(
+            tooLong
+              ? { error: { code: 2004, message: "too long" } }
+              : {
+                  features: [
+                    {
+                      geometry: {
+                        coordinates: [
+                          [9.0, 34.5],
+                          [9.05, 34.55],
+                        ],
+                      },
+                      properties: { summary: { distance: 101_000 } },
+                    },
+                  ],
+                },
+          ),
+        );
+      });
+    });
+    await new Promise<void>((resolve) => stub.listen(0, "127.0.0.1", resolve));
+    const address = stub.address();
+    if (!address || typeof address === "string") throw new Error("No port");
+    try {
+      const risk = await withRoutingProvider(
+        `http://127.0.0.1:${address.port}`,
+        () => {
+          process.env.ROUTING_PROVIDER = "ors";
+          return fetch(
+            `${baseUrl}/api/routes/risk?originLat=34.50&originLng=9.00&destinationLat=34.55&destinationLng=9.05`,
+          );
+        },
+      );
+      expect(risk.status).toBe(200);
+      expect(requests).toHaveLength(2);
+      expect(requests[1]).not.toHaveProperty("alternative_routes");
+    } finally {
+      stub.closeAllConnections();
+      stub.close();
+    }
+  });
+
+  it("says when no road reaches the destination", async () => {
+    const baseUrl = await startServer();
+    const stub = await startRoutingStub(400, { code: "NoSegment" });
+    try {
+      const risk = await withRoutingProvider(stub.url, () =>
+        fetch(
+          `${baseUrl}/api/routes/risk?originLat=36.70&originLng=10.10&destinationLat=33.70&destinationLng=8.40`,
+        ),
+      );
+      expect(risk.status).toBe(404);
+    } finally {
+      await stub.close();
+    }
+  });
+
+  it("removes a resolved report from the map and from route risk", async () => {
+    const baseUrl = await startServer();
+    const headers = {
+      "Content-Type": "application/json",
+      "X-Device-Token": "resolved-report-test",
+    };
+    // A spot of its own, so reports from other tests do not interfere.
+    const lat = 33.2 + Math.random() * 0.2;
+    const lng = 9.4 + Math.random() * 0.2;
+    const created = await fetch(`${baseUrl}/api/reports`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        lat,
+        lng,
+        type: "pothole",
+        severity: "dangerous",
+      }),
+    });
+    const { id } = (await created.json()) as { id: string };
+    const stub = await startRoutingStub(200, {
+      routes: [
+        {
+          distance: 1_000,
+          duration: 100,
+          geometry: {
+            coordinates: [
+              [lng - 0.005, lat],
+              [lng + 0.005, lat],
+            ],
+          },
+        },
+      ],
+    });
+    const listedIds = async () => {
+      const response = await fetch(
+        `${baseUrl}/api/reports?south=${lat - 0.01}&north=${lat + 0.01}&west=${lng - 0.01}&east=${lng + 0.01}`,
+      );
+      const reports = (await response.json()) as Array<{ id: string }>;
+      return reports.map((report) => report.id);
+    };
+    const hazardIds = async () => {
+      const response = await withRoutingProvider(stub.url, () =>
+        fetch(
+          `${baseUrl}/api/routes/risk?originLat=${lat}&originLng=${lng - 0.005}&destinationLat=${lat}&destinationLng=${lng + 0.005}`,
+        ),
+      );
+      const body = (await response.json()) as {
+        routes: Array<{ hazards: Array<{ report: { id: string } }> }>;
+      };
+      return body.routes[0]?.hazards.map((hazard) => hazard.report.id);
+    };
+
+    try {
+      expect(await listedIds()).toContain(id);
+      expect(await hazardIds()).toContain(id);
+      await fetch(`${baseUrl}/api/reports/${id}/confirmations`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ vote: "resolved" }),
+      });
+      expect(await listedIds()).not.toContain(id);
+      expect(await hazardIds()).not.toContain(id);
     } finally {
       await stub.close();
     }

@@ -1,12 +1,25 @@
 import { useEffect, useState } from "react";
-import { type Language, translations } from "../i18n";
+import {
+  LANGUAGES,
+  languageLabels,
+  translations,
+  type Language,
+} from "../i18n";
 
 const GITHUB_REPO_URL = "https://github.com/aziztarchoun/T3adi";
+
+const WEB_BASE_URL =
+  (
+    import.meta as ImportMeta & {
+      env?: Record<string, string | undefined>;
+    }
+  ).env?.BASE_URL ?? "/";
 
 interface SidebarProps {
   open: boolean;
   onClose: () => void;
   language: Language;
+  onLanguageChange: (lang: Language) => void;
   onSelectTestLocation?: (loc: { lat: number; lng: number }) => void;
   onOpenModeration?: () => void;
 }
@@ -19,10 +32,30 @@ const TEST_LOCATIONS = [
   { name: "Sfax", lat: 34.7406, lng: 10.7603 },
 ] as const;
 
+function ChevronIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="shrink-0 opacity-50 rtl:rotate-180"
+    >
+      <path d="M9 6l6 6-6 6" />
+    </svg>
+  );
+}
+
 export default function Sidebar({
   open,
   onClose,
   language,
+  onLanguageChange,
   onSelectTestLocation,
   onOpenModeration,
 }: SidebarProps) {
@@ -47,7 +80,6 @@ export default function Sidebar({
 
   return (
     <>
-      {/* Backdrop */}
       {open && (
         <div
           className="fixed inset-0 z-[1400] bg-black/30"
@@ -56,52 +88,97 @@ export default function Sidebar({
         />
       )}
 
-      {/* Drawer */}
       <aside
         aria-label={copy.menu}
         aria-hidden={!open}
         dir={language === "ar" ? "rtl" : "ltr"}
-        className={`t3adi-sidebar fixed right-0 top-0 z-[1500] h-full w-64 transform overflow-y-auto text-[#F8F8F6] shadow-[0_0_28px_rgba(15,40,60,0.35)] transition-transform duration-200 ${
-          open ? "translate-x-0" : "translate-x-full"
+        className={`t3adi-sidebar fixed right-0 top-0 z-[1500] h-full w-80 transform overflow-y-auto text-[#F8F8F6] shadow-[0_0_28px_rgba(15,40,60,0.35)] transition-[transform,visibility] duration-200 ${
+          open ? "visible translate-x-0" : "invisible translate-x-full"
         }`}
       >
-        <div className="t3adi-sidebar-header flex items-center justify-between p-4">
-          <span className="font-bold text-[#FBB615]">{copy.appName}</span>
+        {/* Header */}
+        <div className="t3adi-sidebar-header flex items-center justify-between px-5 py-4">
+          <img
+            src={`${WEB_BASE_URL}assets/brand/logo-${language === "ar" ? "arabic" : "latin"}-on-dark.svg`}
+            alt={copy.appName}
+            className="h-8 object-contain"
+          />
           <button
             type="button"
             onClick={onClose}
             aria-label={copy.close}
-            className="flex h-11 w-11 items-center justify-center rounded-lg text-xl text-[#FBB615] transition-colors hover:bg-[#FBB615]/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBB615]"
+            className="grid h-11 w-11 place-items-center rounded-[14px] text-[#FBB615] transition-colors hover:bg-[#FBB615]/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBB615]"
           >
-            <span aria-hidden="true">✕</span>
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+            >
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
           </button>
         </div>
 
-        <nav className="flex flex-col p-2">
+        {/* Language picker */}
+        <div className="border-b border-white/[0.12] px-5 py-4">
+          <p
+            style={{ fontFamily: "var(--font-display)" }}
+            className="mb-3 text-[17px] font-bold text-white"
+          >
+            {copy.chooseLanguage}
+          </p>
+          <div className="grid grid-cols-3 gap-2">
+            {LANGUAGES.map((lang) => (
+              <button
+                key={lang}
+                type="button"
+                onClick={() => onLanguageChange(lang)}
+                className={`min-h-[44px] rounded-[12px] text-[14px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBB615] ${
+                  language === lang
+                    ? "bg-[#FBB615] text-[#0F283C]"
+                    : "border border-white/40 text-white hover:border-white/70 hover:bg-white/10"
+                }`}
+              >
+                {languageLabels[lang]}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Nav */}
+        <nav aria-label={copy.menu}>
           <button
             type="button"
             onClick={() => setShowAbout(true)}
-            className="min-h-11 rounded-lg px-3 py-2 text-start text-[#F8F8F6] transition-colors hover:bg-[#FBB615]/15 hover:text-[#FBB615] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBB615]"
+            className="flex min-h-[52px] w-full items-center justify-between border-b border-white/[0.12] px-5 text-[15px] font-semibold text-white transition-colors hover:bg-white/8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FBB615]"
           >
             {copy.about}
+            <ChevronIcon />
           </button>
 
           <a
             href={GITHUB_REPO_URL}
             target="_blank"
             rel="noreferrer"
-            className="flex min-h-11 items-center rounded-lg px-3 py-2 text-start text-[#F8F8F6] transition-colors hover:bg-[#FBB615]/15 hover:text-[#FBB615] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBB615]"
+            className="flex min-h-[52px] items-center justify-between border-b border-white/[0.12] px-5 text-[15px] font-semibold text-white no-underline transition-colors hover:bg-white/8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FBB615]"
           >
             {copy.github}
+            <ChevronIcon />
           </a>
 
           <a
             href={`${GITHUB_REPO_URL}/issues/new`}
             target="_blank"
             rel="noreferrer"
-            className="flex min-h-11 items-center rounded-lg px-3 py-2 text-start text-[#F8F8F6] transition-colors hover:bg-[#FBB615]/15 hover:text-[#FBB615] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBB615]"
+            className="flex min-h-[52px] items-center justify-between border-b border-white/[0.12] px-5 text-[15px] font-semibold text-white no-underline transition-colors hover:bg-white/8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FBB615]"
           >
             {copy.reportSiteIssue}
+            <ChevronIcon />
           </a>
 
           <button
@@ -110,18 +187,19 @@ export default function Sidebar({
               onOpenModeration?.();
               onClose();
             }}
-            className="min-h-11 rounded-lg px-3 py-2 text-start text-[#F8F8F6]/60 transition-colors hover:bg-[#FBB615]/10 hover:text-[#FBB615]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBB615] text-sm"
+            className="flex min-h-[52px] w-full items-center justify-between border-b border-white/[0.12] px-5 text-[13px] text-white/50 transition-colors hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FBB615]"
           >
             🔒 {copy.moderation}
+            <ChevronIcon />
           </button>
         </nav>
 
-        {/* Quick Test Locations section to bypass browser GPS glitches or test anywhere in Tunisia */}
-        <div className="border-t border-[#FBB615]/20 p-2 mt-2">
-          <p className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-[#FBB615]">
+        {/* Test locations */}
+        <div className="p-4 pt-3">
+          <p className="mb-2 px-1 text-[11px] font-bold uppercase tracking-widest text-[#FBB615]/60">
             {copy.testLocations}
           </p>
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-0.5">
             {TEST_LOCATIONS.map((loc) => (
               <button
                 key={loc.name}
@@ -130,7 +208,7 @@ export default function Sidebar({
                   onSelectTestLocation?.(loc);
                   onClose();
                 }}
-                className="flex min-h-10 items-center rounded-lg px-3 py-1.5 text-start text-sm text-[#F8F8F6] transition-colors hover:bg-[#FBB615]/15 hover:text-[#FBB615] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBB615]"
+                className="flex min-h-[42px] items-center rounded-[10px] px-3 py-1.5 text-start text-[13px] text-[#F8F8F6]/80 transition-colors hover:bg-white/10 hover:text-[#FBB615] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBB615]"
               >
                 📍 {loc.name}
               </button>
@@ -139,8 +217,6 @@ export default function Sidebar({
         </div>
       </aside>
 
-      {/* About panel — a simple overlay, not a separate route, so the map
-          stays the actual home page at all times. */}
       {showAbout && (
         <div
           role="presentation"

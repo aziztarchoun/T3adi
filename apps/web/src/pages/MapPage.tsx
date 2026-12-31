@@ -1,13 +1,30 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  REPORT_SEVERITIES,
-  REPORT_TYPES,
   type ReportDto,
   type ReportSeverity,
   type ReportType,
 } from "@road-safety-map/shared";
-import { createReport } from "../api/reports";
+import {
+  calculateRouteRisk,
+  createReport,
+  NoRouteError,
+  ServiceUnavailableError,
+} from "../api/reports";
+import {
+  placeFromCoordinates,
+  reverseGeocode,
+  type Place,
+} from "../api/search";
+import DriveMode from "../components/DriveMode";
+import PlaceCard from "../components/PlaceCard";
+import {
+  isLocationAlreadyAllowed,
+  isWithinTunisia,
+  readSavedLocation,
+  USELESS_ACCURACY_METERS,
+  useUserLocation,
+} from "../hooks/useUserLocation";
 import type { ReportBounds } from "../api/reports";
 import MapView from "../components/MapView";
 import MapHeader from "../components/MapHeader";
@@ -17,29 +34,25 @@ import Sidebar from "../components/Sidebar";
 import SearchRouteBar, {
   type RouteSelection,
 } from "../components/SearchRouteBar";
+import RouteSheet from "../components/RouteSheet";
 import BottomSheet from "../components/BottomSheet";
 import LocationPrompt from "../components/LocationPrompt";
+import FiltersSheet, { FilterChipsContent } from "../components/FiltersSheet";
+import InstallPrompt from "../components/InstallPrompt";
+import { useIsMobile } from "../hooks/useIsMobile";
 import { useReports } from "../hooks/useReports";
 import { translations, type Language } from "../i18n";
+import { createDriveSound, type DriveSound } from "../utils/driveSound";
 import { enqueueReport, registerOnlineFlush } from "../utils/offlineQueue";
 import ModerationPage from "./ModerationPage";
 
 const DEFAULT_LOCATION = { lat: 36.8065, lng: 10.1815 };
-const TUNISIA_BOUNDS = {
-  minLat: 30.0,
-  maxLat: 37.6,
-  minLng: 7.5,
-  maxLng: 11.6,
+const PLACE_ZOOM: Record<Place["kind"], number> = {
+  city: 12,
+  area: 14,
+  street: 16,
+  poi: 16,
 };
-
-function isWithinTunisia(lat: number, lng: number): boolean {
-  return (
-    lat >= TUNISIA_BOUNDS.minLat &&
-    lat <= TUNISIA_BOUNDS.maxLat &&
-    lng >= TUNISIA_BOUNDS.minLng &&
-    lng <= TUNISIA_BOUNDS.maxLng
-  );
-}
 
 const WEB_BASE_URL =
   (
@@ -47,14 +60,6 @@ const WEB_BASE_URL =
       env?: Record<string, string | undefined>;
     }
   ).env?.BASE_URL ?? "/";
-const IS_DEVELOPMENT = Boolean(
-  (
-    import.meta as ImportMeta & {
-      env?: { DEV?: boolean };
-    }
-  ).env?.DEV,
-);
-const SAVED_LOCATION_KEY = "t3adi-user-location";
 const LANGUAGE_KEY = "t3adi-language";
 
 function getInitialLanguage(): Language {
@@ -67,28 +72,9 @@ function getInitialLanguage(): Language {
   return "fr";
 }
 
-function hasSavedLocation() {
-  if (IS_DEVELOPMENT) return false;
-
-  try {
-    const savedLocation = localStorage.getItem(SAVED_LOCATION_KEY);
-    if (!savedLocation) return false;
-    const parsed = JSON.parse(savedLocation) as {
-      lat?: unknown;
-      lng?: unknown;
-    };
-    return typeof parsed.lat === "number" && typeof parsed.lng === "number";
-  } catch {
-    return false;
-  }
-}
-
 export default function MapPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [locationPromptOpen, setLocationPromptOpen] = useState(
-    () => !hasSavedLocation(),
-  );
-  const [locationRequesting, setLocationRequesting] = useState(false);
+  const [locationPromptOpen, setLocationPromptOpen] = useState(false);
   const [locationNotice, setLocationNotice] = useState<string | null>(null);
   const [reportFormOpen, setReportFormOpen] = useState(false);
   const [selectedReport, setSelectedReport] = useState<ReportDto | null>(null);
@@ -99,16 +85,36 @@ export default function MapPage() {
   const [searchLocation, setSearchLocation] = useState<{
     lat: number;
     lng: number;
+    zoom?: number;
   } | null>(null);
-  const [selectionPulse, setSelectionPulse] = useState(0);
-  const [reportButtonJumping, setReportButtonJumping] = useState(false);
-  const [draftLocation, setDraftLocation] = useState(DEFAULT_LOCATION);
-  const [userLocation, setUserLocation] = useState<{
+  const [savedLocation] = useState(readSavedLocation);
+  const {
+    location: userLocation,
+    status: locationStatus,
+    request: requestLocation,
+    setManualLocation,
+    lastFixAtRef,
+  } = useUserLocation();
+  // Set while driving with alerts on.
+  const [driveSound, setDriveSound] = useState<DriveSound | null>(null);
+  const driving = driveSound !== null;
+  const [place, setPlace] = useState<Place | null>(null);
+  // A start other than the user's position, chosen with "Start from here".
+  const [routeStart, setRouteStart] = useState<Place | null>(null);
+  // Destination of a trip that still has no starting point.
+  const [pendingDestination, setPendingDestination] = useState<Place | null>(
+    null,
+  );
+  const [routeDetailsOpen, setRouteDetailsOpen] = useState(false);
+  const [routeLoading, setRouteLoading] = useState(false);
+  const [routeError, setRouteError] = useState<string | null>(null);
+  const routeRequestIdRef = useRef(0);
+  const [routeState, setRouteState] = useState<RouteSelection | null>(null);
+  const [reportBounds, setReportBounds] = useState<ReportBounds | null>(null);
+  const [highlightedPosition, setHighlightedPosition] = useState<{
     lat: number;
     lng: number;
   } | null>(null);
-  const [routeState, setRouteState] = useState<RouteSelection | null>(null);
-  const [reportBounds, setReportBounds] = useState<ReportBounds | null>(null);
   const [reportTypeFilter, setReportTypeFilter] = useState<ReportType | "all">(
     "all",
   );
@@ -116,10 +122,12 @@ export default function MapPage() {
     ReportSeverity | "all"
   >("all");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [searchPanelOpen, setSearchPanelOpen] = useState(false);
   const [moderationOpen, setModerationOpen] = useState(false);
   const [offlineToast, setOfflineToast] = useState<"queued" | "flushed" | null>(
     null,
   );
+  const isMobile = useIsMobile();
   const queryClient = useQueryClient();
   const {
     data: reports = [],
@@ -162,39 +170,57 @@ export default function MapPage() {
   }, [queryClient]);
 
   useEffect(() => {
-    if (!reportFormOpen && !selectedReport) return;
+    if (!reportFormOpen && !selectedReport && !filtersOpen) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       setReportFormOpen(false);
       setSelectedReport(null);
+      setFiltersOpen(false);
     };
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [reportFormOpen, selectedReport]);
+  }, [reportFormOpen, selectedReport, filtersOpen]);
+
+  // Ask for the position without a prompt when the driver already agreed.
+  useEffect(() => {
+    let cancelled = false;
+    void isLocationAlreadyAllowed().then((allowed) => {
+      if (cancelled) return;
+      if (allowed || savedLocation) requestLocation();
+      else setLocationPromptOpen(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [requestLocation, savedLocation]);
+
+  const locationMessages = useMemo(
+    () => ({
+      active: null,
+      denied: copy.locationDenied,
+      unavailable: copy.locationUnavailable,
+      outside: copy.locationOutside,
+      insecure: copy.locationInsecure,
+    }),
+    [copy],
+  );
 
   useEffect(() => {
-    if (IS_DEVELOPMENT) return;
+    if (locationStatus === "idle" || locationStatus === "requesting") return;
+    setLocationPromptOpen(false);
+    setLocationNotice(locationMessages[locationStatus]);
+  }, [locationStatus, locationMessages]);
 
-    try {
-      const savedLocation = localStorage.getItem(SAVED_LOCATION_KEY);
-      if (!savedLocation) return;
-      const parsed = JSON.parse(savedLocation) as {
-        lat?: unknown;
-        lng?: unknown;
-      };
-      if (typeof parsed.lat !== "number" || typeof parsed.lng !== "number") {
-        return;
-      }
-      const location = { lat: parsed.lat, lng: parsed.lng };
-      setUserLocation(location);
-      setDraftLocation(location);
-      setLocationPromptOpen(false);
-    } catch {
-      localStorage.removeItem(SAVED_LOCATION_KEY);
-    }
-  }, []);
+  // Asking again changes nothing visible when the answer is already final, so
+  // show the reason at once.
+  function handleLocationAllow() {
+    requestLocation();
+    if (locationStatus === "idle" || locationStatus === "requesting") return;
+    setLocationPromptOpen(false);
+    setLocationNotice(locationMessages[locationStatus]);
+  }
 
   const createReportMutation = useMutation({
     mutationFn: async (input: Parameters<typeof createReport>[0]) => {
@@ -214,104 +240,178 @@ export default function MapPage() {
       void queryClient.invalidateQueries({ queryKey: ["reports"] });
       setReportFormOpen(false);
       setActionMessage("success");
+      setHighlightedPosition({ lat: result.lat, lng: result.lng });
+      window.setTimeout(() => setHighlightedPosition(null), 4000);
     },
     onError: () => setActionMessage("error"),
   });
 
   const handleReportButtonClick = () => {
+    if (!userLocation) {
+      setLocationPromptOpen(true);
+      return;
+    }
     setSelectedReport(null);
     setActionMessage(null);
     setReportFormOpen(true);
   };
 
   function handleSelectTestLocation(loc: { lat: number; lng: number }) {
-    setUserLocation(loc);
-    setDraftLocation(loc);
+    setManualLocation(loc);
+    setSearchLocation({ ...loc, zoom: 14 });
     setLocationNotice(null);
     setLocationPromptOpen(false);
   }
 
-  function handleAllowLocation() {
-    if (!navigator.geolocation) {
-      setLocationPromptOpen(false);
-      setLocationNotice(copy.loadError);
+  const planRoute = useCallback(
+    async (destination: Place, start: Place | null) => {
+      const origin = start ?? userLocation;
+      if (!origin) {
+        setPendingDestination(destination);
+        setRouteError(null);
+        if (locationStatus === "idle") setLocationPromptOpen(true);
+        else if (locationStatus !== "requesting") requestLocation();
+        return;
+      }
+
+      // Only the latest request may change the map.
+      const requestId = ++routeRequestIdRef.current;
+      setPendingDestination(null);
+      setRouteError(null);
+      setRouteLoading(true);
+      const request = {
+        originLat: origin.lat,
+        originLng: origin.lng,
+        destinationLat: destination.lat,
+        destinationLng: destination.lng,
+      };
+      try {
+        const { routes } = await calculateRouteRisk(request);
+        if (requestId !== routeRequestIdRef.current) return;
+        if (routes.length === 0) throw new NoRouteError("No road found");
+        setRouteDetailsOpen(false);
+        setRouteState({
+          request,
+          routes,
+          selectedIndex: 0,
+          originName: start?.name ?? null,
+          destinationName: destination.name,
+        });
+      } catch (error) {
+        if (requestId !== routeRequestIdRef.current) return;
+        setRouteState(null);
+        setRouteError(
+          error instanceof NoRouteError
+            ? copy.routeNoRoad
+            : error instanceof ServiceUnavailableError
+              ? copy.routeServiceDown
+              : copy.routeError,
+        );
+      } finally {
+        if (requestId === routeRequestIdRef.current) setRouteLoading(false);
+      }
+    },
+    [userLocation, locationStatus, requestLocation, copy],
+  );
+
+  // Continue a trip as soon as its starting point is known.
+  useEffect(() => {
+    if (pendingDestination && userLocation) {
+      void planRoute(pendingDestination, null);
+    }
+  }, [pendingDestination, userLocation, planRoute]);
+
+  const cancelRoute = useCallback(() => {
+    routeRequestIdRef.current += 1;
+    setRouteLoading(false);
+    setRouteError(null);
+    setRouteState(null);
+  }, []);
+
+  function handleDriveStart() {
+    if (!userLocation) {
+      requestLocation();
+      if (locationStatus === "idle") setLocationPromptOpen(true);
+      else if (locationStatus !== "requesting") {
+        setLocationNotice(locationMessages[locationStatus]);
+      }
       return;
     }
-
-    if (
-      window.isSecureContext === false &&
-      window.location.hostname !== "localhost" &&
-      window.location.hostname !== "127.0.0.1"
-    ) {
-      setLocationPromptOpen(false);
-      setLocationNotice(copy.safariLocationHint);
-      handleSelectTestLocation(DEFAULT_LOCATION);
-      return;
-    }
-
-    setLocationRequesting(true);
-
-    const onLocationSuccess = (position: GeolocationPosition) => {
-      const { latitude, longitude } = position.coords;
-      if (isWithinTunisia(latitude, longitude)) {
-        const nextLocation = { lat: latitude, lng: longitude };
-        setUserLocation(nextLocation);
-        setDraftLocation(nextLocation);
-        setLocationNotice(null);
-        if (!IS_DEVELOPMENT) {
-          try {
-            localStorage.setItem(
-              SAVED_LOCATION_KEY,
-              JSON.stringify(nextLocation),
-            );
-          } catch {
-            // ignore
-          }
-        }
-      } else {
-        setUserLocation(DEFAULT_LOCATION);
-        setDraftLocation(DEFAULT_LOCATION);
-        setLocationNotice(copy.locationOutsideTunisia);
-      }
-      setLocationRequesting(false);
-      setLocationPromptOpen(false);
-    };
-
-    const onLocationFailure = (error: GeolocationPositionError) => {
-      setLocationRequesting(false);
-      setLocationPromptOpen(false);
-      setUserLocation(DEFAULT_LOCATION);
-      setDraftLocation(DEFAULT_LOCATION);
-      if (error.code === error.PERMISSION_DENIED) {
-        setLocationNotice(copy.safariLocationHint);
-      } else {
-        setLocationNotice(copy.loadError);
-      }
-    };
-
-    navigator.geolocation.getCurrentPosition(
-      onLocationSuccess,
-      (firstError) => {
-        if (
-          firstError.code === firstError.TIMEOUT ||
-          firstError.code === firstError.POSITION_UNAVAILABLE
-        ) {
-          navigator.geolocation.getCurrentPosition(
-            onLocationSuccess,
-            onLocationFailure,
-            { enableHighAccuracy: false, timeout: 12_000, maximumAge: 300_000 },
-          );
-        } else {
-          onLocationFailure(firstError);
-        }
-      },
-      { enableHighAccuracy: true, timeout: 5000, maximumAge: 60_000 },
-    );
+    // A late answer to an earlier route request must not end the trip.
+    routeRequestIdRef.current += 1;
+    setRouteLoading(false);
+    const sound = createDriveSound();
+    sound.unlock();
+    setRouteDetailsOpen(false);
+    setFiltersOpen(false);
+    setSelectedReport(null);
+    setDriveSound(sound);
   }
 
-  const handleReportSelect = useCallback((report: ReportDto) => {
-    setSelectedReport(report);
-  }, []);
+  function handleDriveStop() {
+    driveSound?.stop();
+    setDriveSound(null);
+  }
+
+  // Without a route there is nothing to drive, nor a stop button.
+  useEffect(() => {
+    if (!driveSound || routeState) return;
+    driveSound.stop();
+    setDriveSound(null);
+  }, [driveSound, routeState]);
+
+  // Unlike planRoute, a failure keeps the current route on screen: losing the
+  // network in the middle of a trip must not end the alerts.
+  async function handleReroute() {
+    if (!userLocation || !routeState) return;
+    const requestId = ++routeRequestIdRef.current;
+    const request = {
+      ...routeState.request,
+      originLat: userLocation.lat,
+      originLng: userLocation.lng,
+    };
+    try {
+      const { routes } = await calculateRouteRisk(request);
+      if (requestId !== routeRequestIdRef.current || routes.length === 0) {
+        return;
+      }
+      setRouteStart(null);
+      setRouteState({
+        request,
+        routes,
+        selectedIndex: 0,
+        originName: null,
+        destinationName: routeState.destinationName,
+      });
+    } catch {
+      // DriveMode asks again while the car stays off the route.
+    }
+  }
+
+  const visibleRoutes = useMemo(() => {
+    if (!routeState) return undefined;
+    const selected = routeState.routes[routeState.selectedIndex];
+    return driving && selected ? [selected] : routeState.routes;
+  }, [routeState, driving]);
+  const driveRoute = driving ? visibleRoutes?.[0] : undefined;
+
+  function handleStartHere(start: Place) {
+    setRouteStart(start);
+    if (pendingDestination) {
+      setPlace(pendingDestination);
+      void planRoute(pendingDestination, start);
+    } else {
+      setPlace(null);
+    }
+  }
+
+  const handleReportSelect = useCallback(
+    (report: ReportDto) => {
+      // Its sheet would cover the alerts.
+      if (!driving) setSelectedReport(report);
+    },
+    [driving],
+  );
 
   const mapLabels = useMemo(
     () => ({
@@ -323,7 +423,7 @@ export default function MapPage() {
     [copy],
   );
 
-  // Sort search suggestions near the user. If GPS is off, use the map centre.
+  // Rank suggestions near the user. If GPS is off, use the map centre.
   const searchBias = useMemo(() => {
     if (userLocation) return userLocation;
     if (reportBounds) {
@@ -332,34 +432,78 @@ export default function MapPage() {
         lng: (reportBounds.east + reportBounds.west) / 2,
       };
     }
-    return DEFAULT_LOCATION;
-  }, [userLocation, reportBounds]);
+    return savedLocation ?? DEFAULT_LOCATION;
+  }, [userLocation, reportBounds, savedLocation]);
 
-  const handleMapSelection = useCallback(
+  const handleMapDrag = useCallback(() => setRouteDetailsOpen(false), []);
+  const handleRouteSelect = useCallback((selectedIndex: number) => {
+    setRouteState((current) => current && { ...current, selectedIndex });
+  }, []);
+
+  // Forget a trip that waits for the GPS once the user moves on, or it would
+  // open by itself later. When the user has to choose a start, it is kept.
+  const dropWaitingTrip = useCallback(() => {
+    if (locationStatus === "requesting") {
+      setPendingDestination(null);
+    }
+  }, [locationStatus]);
+
+  const reverseLookupRef = useRef<AbortController | null>(null);
+
+  const handleMapClick = useCallback(
     (location: { lat: number; lng: number }) => {
       if (selectedReport) {
         setSelectedReport(null);
         return;
       }
-      setDraftLocation(location);
-      setSelectionPulse((current) => current + 1);
-      setReportButtonJumping(true);
-      window.setTimeout(() => setReportButtonJumping(false), 520);
+      if (routeState) {
+        setRouteDetailsOpen(false);
+        return;
+      }
+
+      cancelRoute();
+      dropWaitingTrip();
+      const point = placeFromCoordinates(location);
+      setPlace({ ...point, name: copy.droppedPin, detail: point.name });
+      reverseLookupRef.current?.abort();
+      const controller = new AbortController();
+      reverseLookupRef.current = controller;
+      reverseGeocode(location, language, controller.signal)
+        .then((nearest) => {
+          if (!nearest || controller.signal.aborted) return;
+          // Keep the exact point tapped; only the name comes from the lookup.
+          setPlace({ ...point, name: nearest.name, detail: nearest.detail });
+        })
+        .catch(() => undefined);
     },
-    [selectedReport],
+    [selectedReport, routeState, cancelRoute, dropWaitingTrip, copy, language],
   );
 
-  const handlePlaceSelect = useCallback(
-    (location: { lat: number; lng: number }) => {
-      setSelectedReport(null);
-      setDraftLocation(location);
-      setSearchLocation(location);
-      setSelectionPulse((current) => current + 1);
-      setReportButtonJumping(true);
-      window.setTimeout(() => setReportButtonJumping(false), 520);
-    },
-    [],
-  );
+  function handlePlaceSelect(next: Place, withRoute: boolean) {
+    reverseLookupRef.current?.abort();
+    cancelRoute();
+    dropWaitingTrip();
+    setSelectedReport(null);
+    if (!isWithinTunisia(next)) {
+      setPlace(null);
+      setRouteError(copy.outsideTunisia);
+      return;
+    }
+    setPlace(next);
+    setSearchLocation({
+      lat: next.lat,
+      lng: next.lng,
+      zoom: PLACE_ZOOM[next.kind],
+    });
+    if (withRoute) void planRoute(next, routeStart);
+  }
+
+  function handlePlaceClose() {
+    reverseLookupRef.current?.abort();
+    cancelRoute();
+    dropWaitingTrip();
+    setPlace(null);
+  }
 
   const handleHazardSelect = useCallback((report: ReportDto) => {
     setSelectedReport(report);
@@ -372,72 +516,43 @@ export default function MapPage() {
         dir={language === "ar" ? "rtl" : "ltr"}
         className="app-shell relative w-screen overflow-hidden bg-slate-100"
       >
-        <MapHeader
-          language={language}
-          onLanguageChange={setLanguage}
-          onMenuOpen={() => setSidebarOpen(true)}
-          logoSrc={`${WEB_BASE_URL}assets/logo%20white.svg`}
-          disclaimer={copy.disclaimer}
-          menuLabel={copy.menu}
-          languageLabel={copy.chooseLanguage}
-          appName={copy.appName}
-        />
+        {!driving && (
+          <MapHeader
+            language={language}
+            onLanguageChange={setLanguage}
+            onMenuOpen={() => setSidebarOpen(true)}
+            logoSrc={`${WEB_BASE_URL}assets/brand/logo-${language === "ar" ? "arabic" : "latin"}-on-dark.svg`}
+            disclaimer={copy.disclaimer}
+            menuLabel={copy.menu}
+            languageLabel={copy.chooseLanguage}
+            appName={copy.appName}
+          />
+        )}
 
         <MapView
           reports={reports}
           userLocation={userLocation}
-          draftLocation={draftLocation}
+          initialCenter={savedLocation}
+          onLocateRequest={requestLocation}
+          placePin={routeState ? null : place}
           searchLocation={searchLocation}
-          selectionPulse={selectionPulse}
-          onDraftLocationChange={setDraftLocation}
-          onMapClick={handleMapSelection}
+          onMapClick={handleMapClick}
+          onMapDrag={handleMapDrag}
+          onRouteSelect={handleRouteSelect}
           onReportSelect={handleReportSelect}
           onBoundsChange={setReportBounds}
-          routes={routeState?.routes}
-          selectedRouteIndex={routeState?.selectedIndex ?? 0}
+          driving={driving}
+          routes={visibleRoutes}
+          selectedRouteIndex={driving ? 0 : (routeState?.selectedIndex ?? 0)}
+          highlightedPosition={highlightedPosition}
           mapLabels={mapLabels}
         />
-
-        {!routeState && (
-          <div className="map-legend" aria-label={copy.severity}>
-            <div className="map-legend-title">{copy.severity}</div>
-            <div className="map-legend-items">
-              <span>
-                <i
-                  className="map-legend-dot map-legend-caution"
-                  aria-hidden="true"
-                />
-                {copy.severityLabel.caution}
-              </span>
-              <span>
-                <i
-                  className="map-legend-dot map-legend-safe"
-                  aria-hidden="true"
-                />
-                {copy.severityLabel.safe}
-              </span>
-              <span>
-                <i
-                  className="map-legend-dot map-legend-dangerous"
-                  aria-hidden="true"
-                />
-                {copy.severityLabel.dangerous}
-              </span>
-              <span>
-                <i
-                  className="map-legend-dot map-legend-blocked"
-                  aria-hidden="true"
-                />
-                {copy.severityLabel.blocked}
-              </span>
-            </div>
-          </div>
-        )}
 
         <Sidebar
           open={sidebarOpen}
           onClose={() => setSidebarOpen(false)}
           language={language}
+          onLanguageChange={setLanguage}
           onSelectTestLocation={handleSelectTestLocation}
           onOpenModeration={() => setModerationOpen(true)}
         />
@@ -445,120 +560,245 @@ export default function MapPage() {
         {locationPromptOpen && (
           <LocationPrompt
             copy={copy}
-            requesting={locationRequesting}
-            onAllow={handleAllowLocation}
-            onUseTunis={() => handleSelectTestLocation(DEFAULT_LOCATION)}
+            requesting={locationStatus === "requesting"}
+            onAllow={handleLocationAllow}
             onClose={() => setLocationPromptOpen(false)}
           />
         )}
 
-        <div className="map-top-stack">
+        <div className={driving ? "hidden" : "map-top-stack"}>
           <SearchRouteBar
             language={language}
             copy={copy}
-            userLocation={userLocation}
             searchBias={searchBias}
-            routeState={routeState}
-            onRouteStateChange={setRouteState}
+            place={place}
+            routeActive={routeState !== null}
+            routeLoading={routeLoading}
+            routeError={routeError}
             onPlaceSelect={handlePlaceSelect}
-            onHazardSelect={handleHazardSelect}
-            onNeedLocation={() => setLocationPromptOpen(true)}
+            onClear={handlePlaceClose}
+            onRouteRequest={(destination) =>
+              void planRoute(destination, routeStart)
+            }
+            onRouteClose={cancelRoute}
+            onPanelChange={setSearchPanelOpen}
+            filtersOpen={filtersOpen}
+            onFiltersToggle={() => setFiltersOpen((v) => !v)}
+            filterCount={
+              (reportTypeFilter !== "all" ? 1 : 0) +
+              (reportSeverityFilter !== "all" ? 1 : 0)
+            }
           />
 
-          <div className="map-toolbar">
-            <div className="filter-bar">
+          {routeStart && !routeState && !searchPanelOpen && (
+            <div className="flex items-center gap-2 rounded-[14px] bg-white py-1 pe-1 ps-3 text-[14px] text-[#0F283C] shadow-[0_2px_10px_rgb(15_40_60/18%)]">
+              <span className="min-w-0 flex-1 truncate">
+                {copy.routeStart} : <strong>{routeStart.name}</strong>
+              </span>
               <button
                 type="button"
-                className="filter-toggle"
-                aria-expanded={filtersOpen}
-                aria-controls="map-filters"
-                aria-label={copy.filters}
-                onClick={() => setFiltersOpen((value) => !value)}
+                onClick={() => setRouteStart(null)}
+                aria-label={copy.clearStart}
+                title={copy.clearStart}
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-[10px] text-[#4B5B68]"
               >
                 <svg
                   aria-hidden="true"
+                  width="16"
+                  height="16"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth="2"
+                  strokeWidth="2.5"
                   strokeLinecap="round"
                 >
-                  <path d="M4 6h16M7 12h10m-7 6h4" />
+                  <path d="M18 6 6 18M6 6l12 12" />
                 </svg>
-                {(reportTypeFilter !== "all" ||
-                  reportSeverityFilter !== "all") && (
-                  <span className="filter-toggle-badge">
-                    {(reportTypeFilter !== "all" ? 1 : 0) +
-                      (reportSeverityFilter !== "all" ? 1 : 0)}
-                  </span>
-                )}
               </button>
-              {filtersOpen && (
-                <div id="map-filters" className="filter-popover">
-                  <label className="filter-control">
-                    <span>{copy.hazardType}</span>
-                    <select
-                      value={reportTypeFilter}
-                      onChange={(event) =>
-                        setReportTypeFilter(
-                          event.target.value as ReportType | "all",
-                        )
-                      }
-                    >
-                      <option value="all">{copy.allTypes}</option>
-                      {REPORT_TYPES.map((type) => (
-                        <option key={type} value={type}>
-                          {copy.type[type]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="filter-control">
-                    <span>{copy.severity}</span>
-                    <select
-                      value={reportSeverityFilter}
-                      onChange={(event) =>
-                        setReportSeverityFilter(
-                          event.target.value as ReportSeverity | "all",
-                        )
-                      }
-                    >
-                      <option value="all">{copy.allSeverities}</option>
-                      {REPORT_SEVERITIES.map((severity) => (
-                        <option key={severity} value={severity}>
-                          {copy.severityLabel[severity]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {(reportTypeFilter !== "all" ||
-                    reportSeverityFilter !== "all") && (
-                    <div className="filter-actions">
-                      <span className="filter-count">
-                        {copy.filters} (
-                        {(reportTypeFilter !== "all" ? 1 : 0) +
-                          (reportSeverityFilter !== "all" ? 1 : 0)}
-                        )
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setReportTypeFilter("all");
-                          setReportSeverityFilter("all");
-                        }}
-                        className="filter-reset"
-                      >
-                        {copy.resetFilters}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
             </div>
-          </div>
+          )}
+
+          {pendingDestination &&
+            locationStatus !== "requesting" &&
+            !locationPromptOpen &&
+            !searchPanelOpen && (
+              <p
+                role="status"
+                className="rounded-[14px] bg-[#FFF4D6] px-3 py-2.5 text-[14px] font-semibold text-[#0F283C] shadow-[0_2px_10px_rgb(15_40_60/18%)]"
+              >
+                {copy.chooseStart}
+              </p>
+            )}
+
+          {filtersOpen && !isMobile && (
+            <div id="map-filters" className="filter-popover">
+              <FilterChipsContent
+                typeFilter={reportTypeFilter}
+                severityFilter={reportSeverityFilter}
+                onTypeChange={setReportTypeFilter}
+                onSeverityChange={setReportSeverityFilter}
+                copy={copy}
+                onReset={() => {
+                  setReportTypeFilter("all");
+                  setReportSeverityFilter("all");
+                }}
+              />
+            </div>
+          )}
         </div>
 
-        {locationNotice && (
+        <div className="pointer-events-none absolute bottom-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] left-3 right-3 z-[1200] flex flex-col gap-2.5">
+          {/* Stays mounted while hidden so it keeps the browser's install event. */}
+          <div className={routeState || place ? "hidden" : "contents"}>
+            <InstallPrompt copy={copy} />
+          </div>
+          {!reportFormOpen && !selectedReport && !routeState && !place && (
+            <button
+              type="button"
+              onClick={handleReportButtonClick}
+              aria-label={copy.report}
+              style={{ fontFamily: "var(--font-display)" }}
+              className="pointer-events-auto self-end flex h-14 items-center gap-2 rounded-full bg-[#FBB615] px-5 text-[1.125rem] font-bold text-[#0F283C] shadow-[0_4px_14px_rgba(15,40,60,0.28)] transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2"
+            >
+              <svg
+                aria-hidden="true"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="3"
+                strokeLinecap="round"
+              >
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              {copy.reportShort}
+            </button>
+          )}
+          {!routeState && !place && (
+            <div
+              className="pointer-events-auto rounded-[14px] bg-white p-2.5 shadow-[0_2px_10px_rgb(15_40_60/18%)]"
+              aria-label={copy.severity}
+            >
+              <div className="map-legend-items">
+                <span>
+                  <img
+                    src={`${WEB_BASE_URL}assets/markers/safe-other.png`}
+                    alt=""
+                    aria-hidden="true"
+                    className="map-legend-marker"
+                  />
+                  {copy.severityLabel.safe}
+                </span>
+                <span>
+                  <img
+                    src={`${WEB_BASE_URL}assets/markers/caution-other.png`}
+                    alt=""
+                    aria-hidden="true"
+                    className="map-legend-marker"
+                  />
+                  {copy.severityLabel.caution}
+                </span>
+                <span>
+                  <img
+                    src={`${WEB_BASE_URL}assets/markers/dangerous-other.png`}
+                    alt=""
+                    aria-hidden="true"
+                    className="map-legend-marker"
+                  />
+                  {copy.severityLabel.dangerous}
+                </span>
+                <span>
+                  <img
+                    src={`${WEB_BASE_URL}assets/markers/blocked-other.png`}
+                    alt=""
+                    aria-hidden="true"
+                    className="map-legend-marker"
+                  />
+                  {copy.severityLabel.blocked}
+                </span>
+              </div>
+              <p className="mt-1.5 text-center text-xs leading-tight text-[#4B5B68]">
+                {copy.disclaimer}
+              </p>
+            </div>
+          )}
+          <span
+            dir="ltr"
+            className="pointer-events-none text-center text-[10.5px] leading-none text-[#4B5B68]"
+          >
+            © OpenMapTiles © OpenStreetMap
+          </span>
+        </div>
+
+        {place && !routeState && !selectedReport && (
+          <PlaceCard
+            place={place}
+            copy={copy}
+            routeLoading={routeLoading}
+            waitingForStart={
+              pendingDestination !== null &&
+              pendingDestination.placeId !== place.placeId
+            }
+            onDirections={() => void planRoute(place, routeStart)}
+            onStartHere={() => handleStartHere(place)}
+            onClose={() => {
+              setPendingDestination(null);
+              handlePlaceClose();
+            }}
+          />
+        )}
+
+        {driveSound && driveRoute && routeState && (
+          <DriveMode
+            route={driveRoute}
+            destinationName={routeState.destinationName}
+            location={userLocation}
+            locationMessage={
+              locationStatus === "idle" || locationStatus === "requesting"
+                ? null
+                : locationMessages[locationStatus]
+            }
+            lastFixAtRef={lastFixAtRef}
+            language={language}
+            copy={copy}
+            sound={driveSound}
+            onReroute={() => void handleReroute()}
+            onStop={handleDriveStop}
+          />
+        )}
+
+        {routeState && !driving && (
+          <RouteSheet
+            onStart={handleDriveStart}
+            routeState={routeState}
+            language={language}
+            copy={copy}
+            onClose={cancelRoute}
+            onHazardSelect={handleHazardSelect}
+            onRouteIndexChange={handleRouteSelect}
+            expanded={routeDetailsOpen}
+            onExpandedChange={setRouteDetailsOpen}
+          />
+        )}
+
+        {isMobile && (
+          <FiltersSheet
+            open={filtersOpen}
+            onClose={() => setFiltersOpen(false)}
+            typeFilter={reportTypeFilter}
+            severityFilter={reportSeverityFilter}
+            onTypeChange={setReportTypeFilter}
+            onSeverityChange={setReportSeverityFilter}
+            copy={copy}
+            onReset={() => {
+              setReportTypeFilter("all");
+              setReportSeverityFilter("all");
+            }}
+          />
+        )}
+
+        {locationNotice && !driving && (
           <div
             role="status"
             className="fixed left-4 right-4 top-4 z-[1700] mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50/95 p-3.5 text-sm text-amber-950 shadow-2xl"
@@ -577,40 +817,19 @@ export default function MapPage() {
           </div>
         )}
 
-        {!reportFormOpen && !selectedReport && (
-          <button
-            type="button"
-            onClick={handleReportButtonClick}
-            aria-label={copy.report}
-            title={copy.report}
-            className={`mobile-report-cta fixed z-[1600] flex h-16 w-16 items-center justify-center rounded-full text-white shadow-lg transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#03ab82] md:h-[4.5rem] md:w-[4.5rem] ${reportButtonJumping ? "report-cta-jump" : ""}`}
-          >
-            <svg
-              aria-hidden="true"
-              className="h-6 w-6 md:h-7 md:w-7"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M12 3 21 20H3L12 3Z" />
-              <path d="M12 9v5m0 3h.01" />
-            </svg>
-          </button>
-        )}
-
         {reportFormOpen && (
           <BottomSheet
             onClose={() => setReportFormOpen(false)}
             label={copy.reportTitle}
           >
             <ReportForm
-              defaultLat={draftLocation.lat}
-              defaultLng={draftLocation.lng}
+              defaultLat={userLocation?.lat ?? DEFAULT_LOCATION.lat}
+              defaultLng={userLocation?.lng ?? DEFAULT_LOCATION.lng}
+              positionUncertain={
+                !userLocation ||
+                (userLocation.accuracy ?? 0) > USELESS_ACCURACY_METERS
+              }
               language={language}
-              onAdjustLocation={() => setReportFormOpen(false)}
               onSubmit={async (input) => {
                 await createReportMutation.mutateAsync(input);
               }}
@@ -626,7 +845,13 @@ export default function MapPage() {
             language={language}
             copy={copy}
             onClose={() => setSelectedReport(null)}
-            onUpdated={setSelectedReport}
+            onUpdated={(updated) => {
+              setSelectedReport(updated);
+              // A cleared hazard changes the score of the trip on screen.
+              if (updated.status === "resolved" && routeState && place) {
+                void planRoute(place, routeStart);
+              }
+            }}
             onToast={setActionMessage}
           />
         )}
@@ -634,14 +859,42 @@ export default function MapPage() {
         {actionMessage && (
           <div
             role="status"
-            className={`fixed bottom-24 left-4 right-4 z-[1100] mx-auto max-w-md rounded-lg px-4 py-3 text-sm shadow-lg ${
-              actionMessage === "success" ||
-              actionMessage === "vote-success" ||
-              actionMessage === "flag-success"
-                ? "bg-emerald-700 text-white"
-                : "bg-red-700 text-white"
+            className={`fixed bottom-24 left-4 right-4 z-[1900] mx-auto flex max-w-md items-center gap-[10px] rounded-[14px] px-[14px] py-3 text-[15px] font-semibold shadow-lg ${
+              actionMessage === "error"
+                ? "bg-[#B91C1C] text-white"
+                : "bg-[#15803D] text-white"
             }`}
           >
+            {actionMessage === "error" ? (
+              <svg
+                aria-hidden="true"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                className="shrink-0"
+              >
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            ) : (
+              <svg
+                aria-hidden="true"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="shrink-0"
+              >
+                <path d="M20 6 9 17l-5-5" />
+              </svg>
+            )}
             {actionMessage === "success"
               ? copy.reportSuccess
               : actionMessage === "vote-success"
@@ -653,22 +906,27 @@ export default function MapPage() {
         )}
 
         {isLoading && (
-          <div className="absolute left-1/2 top-[12.5rem] z-[1200] -translate-x-1/2 rounded bg-white/95 px-3 py-2 text-center text-sm text-slate-700 shadow-lg ring-1 ring-slate-200 md:top-[13rem]">
+          <div className="absolute left-1/2 top-[12.5rem] z-[1200] -translate-x-1/2 whitespace-nowrap rounded-[18px] bg-white px-5 py-4 text-center text-[15px] text-[#4B5B68] shadow-[0_4px_20px_rgb(15_40_60/20%)] md:top-[13rem]">
             {copy.loading}
           </div>
         )}
 
         {isError && (
-          <div className="absolute left-1/2 top-[12.5rem] z-[1200] -translate-x-1/2 rounded bg-red-100 px-3 py-2 text-center text-sm text-red-800 shadow-lg ring-1 ring-red-200 md:top-[13rem]">
+          <div className="absolute left-1/2 top-[12.5rem] z-[1200] -translate-x-1/2 whitespace-nowrap rounded-[18px] bg-white px-5 py-4 text-center text-[15px] text-[#4B5B68] shadow-[0_4px_20px_rgb(15_40_60/20%)] md:top-[13rem]">
             {copy.loadError}
           </div>
         )}
 
-        {!isLoading && !isError && reports.length === 0 && (
-          <div className="absolute left-4 right-4 top-20 z-[1000] mx-auto max-w-sm rounded-2xl bg-white/95 p-4 text-center shadow-lg ring-1 ring-slate-200">
-            <p className="text-sm text-slate-700">{copy.emptyReports}</p>
-          </div>
-        )}
+        {!isLoading &&
+          !isError &&
+          reports.length === 0 &&
+          !routeState &&
+          !routeLoading &&
+          !place && (
+            <div className="pointer-events-none absolute left-4 right-4 top-[18.5rem] z-[1000] mx-auto max-w-sm rounded-[18px] bg-white p-4 text-center shadow-[0_4px_20px_rgb(15_40_60/20%)] md:top-[13rem]">
+              <p className="text-[15px] text-[#4B5B68]">{copy.emptyReports}</p>
+            </div>
+          )}
       </div>
 
       {moderationOpen && (
@@ -690,7 +948,39 @@ export default function MapPage() {
       )}
 
       {offlineToast && (
-        <div className="fixed bottom-24 left-1/2 z-[1900] -translate-x-1/2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-xl">
+        <div className="fixed bottom-24 left-4 right-4 z-[1900] mx-auto flex max-w-md items-center gap-[10px] rounded-[14px] bg-[#0F283C] px-[14px] py-3 text-[15px] font-semibold text-white shadow-xl">
+          {offlineToast === "flushed" ? (
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="shrink-0"
+            >
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+          ) : (
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="shrink-0"
+            >
+              <path d="M10.3 3.5L2 20h20L13.7 3.5a2 2 0 0 0-3.4 0Z" />
+              <path d="M12 10v4M12 17h.01" />
+            </svg>
+          )}
           {offlineToast === "queued" ? copy.offlineQueued : copy.offlineFlushed}
         </div>
       )}

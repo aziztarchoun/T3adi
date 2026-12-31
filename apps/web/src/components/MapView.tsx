@@ -1,13 +1,17 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, MapMouseEvent } from "maplibre-gl";
 import type { FeatureCollection } from "geojson";
 import type { ReportDto, RouteOptionDto } from "@road-safety-map/shared";
 import type { ReportBounds } from "../api/reports";
+import type { UserLocation } from "../hooks/useUserLocation";
 
 const TUNIS_CENTER: [number, number] = [10.1815, 36.8065];
 const DEFAULT_ZOOM = 12;
 const USER_LOCATION_ZOOM = 14;
+const DRIVING_ZOOM = 16;
+// The map moves every second while driving, so load a wider area less often.
+const DRIVING_BOUNDS_MAX_AGE_MS = 45_000;
 // The app covers Tunisia only. Keeping the view inside this box also cuts
 // tile requests outside the country.
 const TUNISIA_MAX_BOUNDS: [[number, number], [number, number]] = [
@@ -20,10 +24,23 @@ const TUNISIA_MAX_BOUNDS: [[number, number], [number, number]] = [
 // not a server secret. When no key is set, fall back to the free
 // OpenFreeMap vector style so the app still works out of the box.
 const MAPTILER_KEY = import.meta.env.VITE_MAPTILER_KEY;
+const WEB_BASE_URL =
+  (
+    import.meta as ImportMeta & {
+      env?: Record<string, string | undefined>;
+    }
+  ).env?.BASE_URL ?? "/";
+// dataviz = clean, desaturated base built for data overlays.
+// positron = Carto-inspired minimal style for the no-key / fallback case.
+const FALLBACK_STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
 const STYLE_URL = MAPTILER_KEY
-  ? `https://api.maptiler.com/maps/streets-v2/style.json?key=${MAPTILER_KEY}`
-  : "https://tiles.openfreemap.org/styles/liberty";
-const LABEL_FONT = "Noto Sans Bold";
+  ? `https://api.maptiler.com/maps/dataviz/style.json?key=${MAPTILER_KEY}`
+  : FALLBACK_STYLE_URL;
+const LABEL_FONTS = [
+  "Noto Sans Bold",
+  "Open Sans Bold",
+  "Arial Unicode MS Bold",
+];
 
 const routeColors: Record<RouteOptionDto["riskLabel"], string> = {
   low: "#16a34a",
@@ -35,22 +52,59 @@ function markerColor(report: ReportDto): string {
   if (report.status === "resolved") return "#22c55e";
   if (report.severity === "blocked") return "#111827";
   if (report.severity === "dangerous") return "#dc2626";
-  if (report.severity === "caution") return "#facc15";
+  if (report.severity === "caution") return "#FBB615";
   return "#16a34a";
+}
+
+function iconName(report: ReportDto): string {
+  if (report.status === "resolved") return `safe-${report.type}`;
+  return `${report.severity}-${report.type}`;
+}
+
+async function loadMarkerImages(map: maplibregl.Map): Promise<void> {
+  const severities = ["safe", "caution", "dangerous", "blocked"];
+  const types = [
+    "flooding",
+    "pothole",
+    "blocked",
+    "accident_obstacle",
+    "other",
+  ];
+  await Promise.allSettled(
+    severities.flatMap((sev) =>
+      types.map(async (type) => {
+        const name = `${sev}-${type}`;
+        try {
+          const result = await map.loadImage(
+            `${WEB_BASE_URL}assets/markers/${name}.png`,
+          );
+          map.addImage(name, result.data, { pixelRatio: 4 });
+        } catch {
+          // image failed to load; feature will fall back to circle layer
+        }
+      }),
+    ),
+  );
 }
 
 interface MapViewProps {
   reports: ReportDto[];
-  userLocation?: { lat: number; lng: number } | null;
-  draftLocation?: { lat: number; lng: number } | null;
-  onDraftLocationChange?: (location: { lat: number; lng: number }) => void;
+  userLocation?: UserLocation | null;
+  /** Keeps the map on the car, facing the direction of travel. */
+  driving?: boolean;
+  /** Where the map opens, before anything else moves it. */
+  initialCenter?: { lat: number; lng: number } | null;
+  onLocateRequest?: () => void;
   onMapClick?: (location: { lat: number; lng: number }) => void;
-  searchLocation?: { lat: number; lng: number } | null;
-  selectionPulse?: number;
+  searchLocation?: { lat: number; lng: number; zoom?: number } | null;
+  placePin?: { lat: number; lng: number } | null;
+  onMapDrag?: () => void;
+  onRouteSelect?: (index: number) => void;
   onReportSelect?: (report: ReportDto) => void;
   onBoundsChange?: (bounds: ReportBounds) => void;
   routes?: RouteOptionDto[] | null;
   selectedRouteIndex?: number;
+  highlightedPosition?: { lat: number; lng: number } | null;
   mapLabels: {
     mapControls: string;
     zoomIn: string;
@@ -65,6 +119,7 @@ const EMPTY_COLLECTION: FeatureCollection = {
 };
 
 function addMapLayers(map: maplibregl.Map) {
+  // ── Route sources ────────────────────────────────────────────────────────
   map.addSource("route-alternatives", {
     type: "geojson",
     data: EMPTY_COLLECTION,
@@ -75,13 +130,26 @@ function addMapLayers(map: maplibregl.Map) {
     source: "route-alternatives",
     layout: { "line-cap": "round", "line-join": "round" },
     paint: {
-      "line-color": "#64748b",
-      "line-width": 4,
-      "line-opacity": 0.6,
+      "line-color": "#6B7F8E",
+      "line-width": 6,
+      "line-opacity": 0.7,
     },
   });
 
   map.addSource("route-selected", { type: "geojson", data: EMPTY_COLLECTION });
+  // Soft glow behind the selected route so it lifts off the basemap
+  map.addLayer({
+    id: "route-selected-glow",
+    type: "line",
+    source: "route-selected",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: {
+      "line-color": ["get", "color"],
+      "line-width": 20,
+      "line-opacity": 0.1,
+      "line-blur": 8,
+    },
+  });
   map.addLayer({
     id: "route-selected-casing",
     type: "line",
@@ -89,8 +157,8 @@ function addMapLayers(map: maplibregl.Map) {
     layout: { "line-cap": "round", "line-join": "round" },
     paint: {
       "line-color": "#ffffff",
-      "line-width": 9,
-      "line-opacity": 0.9,
+      "line-width": 10,
+      "line-opacity": 1,
     },
   });
   map.addLayer({
@@ -100,10 +168,11 @@ function addMapLayers(map: maplibregl.Map) {
     layout: { "line-cap": "round", "line-join": "round" },
     paint: {
       "line-color": ["get", "color"],
-      "line-width": 5,
+      "line-width": 6,
     },
   });
 
+  // ── Report markers ────────────────────────────────────────────────────────
   map.addSource("reports", {
     type: "geojson",
     data: EMPTY_COLLECTION,
@@ -118,10 +187,10 @@ function addMapLayers(map: maplibregl.Map) {
     filter: ["has", "point_count"],
     paint: {
       "circle-color": "#0f283c",
-      "circle-radius": ["step", ["get", "point_count"], 14, 10, 18, 50, 22],
-      "circle-stroke-width": 2,
+      "circle-radius": ["step", ["get", "point_count"], 15, 10, 20, 50, 26],
+      "circle-stroke-width": 2.5,
       "circle-stroke-color": "#ffffff",
-      "circle-opacity": 0.92,
+      "circle-opacity": 0.95,
     },
   });
   map.addLayer({
@@ -131,22 +200,37 @@ function addMapLayers(map: maplibregl.Map) {
     filter: ["has", "point_count"],
     layout: {
       "text-field": ["get", "point_count_abbreviated"],
-      "text-font": [LABEL_FONT],
+      "text-font": LABEL_FONTS,
       "text-size": 12,
     },
     paint: { "text-color": "#ffffff" },
   });
   map.addLayer({
-    id: "reports-points",
+    id: "reports-points-bg",
     type: "circle",
     source: "reports",
     filter: ["!", ["has", "point_count"]],
     paint: {
       "circle-color": ["get", "color"],
-      "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 6, 16, 10],
-      "circle-stroke-width": 2,
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 7, 16, 11],
+      "circle-stroke-width": 2.5,
       "circle-stroke-color": "#ffffff",
-      "circle-opacity": 0.95,
+      "circle-opacity": 1,
+    },
+  });
+  map.addLayer({
+    id: "reports-points",
+    type: "symbol",
+    source: "reports",
+    filter: ["!", ["has", "point_count"]],
+    layout: {
+      "icon-image": ["get", "icon"],
+      "icon-size": 1,
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+    },
+    paint: {
+      "icon-opacity": ["get", "opacity"],
     },
   });
 }
@@ -154,15 +238,19 @@ function addMapLayers(map: maplibregl.Map) {
 export default memo(function MapView({
   reports,
   userLocation,
-  draftLocation,
-  onDraftLocationChange,
+  driving = false,
+  initialCenter,
+  onLocateRequest,
   onMapClick,
   searchLocation,
-  selectionPulse = 0,
+  placePin,
+  onMapDrag,
+  onRouteSelect,
   onReportSelect,
   onBoundsChange,
   routes,
   selectedRouteIndex = 0,
+  highlightedPosition,
   mapLabels,
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -170,14 +258,16 @@ export default memo(function MapView({
   const [mapReady, setMapReady] = useState(false);
   const callbacksRef = useRef({
     onMapClick,
+    onMapDrag,
+    onRouteSelect,
     onReportSelect,
-    onDraftLocationChange,
     onBoundsChange,
   });
   callbacksRef.current = {
     onMapClick,
+    onMapDrag,
+    onRouteSelect,
     onReportSelect,
-    onDraftLocationChange,
     onBoundsChange,
   };
   const reportsByIdRef = useRef(new Map<string, ReportDto>());
@@ -185,12 +275,32 @@ export default memo(function MapView({
     reports.map((report) => [report.id, report]),
   );
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
-  const draftMarkerRef = useRef<maplibregl.Marker | null>(null);
   const endpointMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const highlightMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const hasCenteredOnUserRef = useRef(false);
+  const isFollowingRef = useRef(false);
+  const isDrivingRef = useRef(driving);
+  isDrivingRef.current = driving;
+  const drivingAreaRef = useRef<{
+    bounds: maplibregl.LngLatBounds;
+    at: number;
+  } | null>(null);
+  // A chosen place or route decides the view, not a late GPS fix.
+  const isMapInUseRef = useRef(false);
+  isMapInUseRef.current = Boolean(placePin || routes?.length);
 
   const routeIndex =
     routes && routes[selectedRouteIndex] ? selectedRouteIndex : 0;
   const selectedRoute = routes?.[routeIndex] ?? null;
+  const routesRef = useRef(routes);
+  routesRef.current = routes;
+  // Changes with the trip itself, not when another option is selected.
+  const routesKey = (routes ?? [])
+    .map(
+      ({ geometry, distanceMeters }) =>
+        `${geometry[0]?.join()}>${geometry.at(-1)?.join()}:${distanceMeters}`,
+    )
+    .join("|");
 
   // Create the map once.
   useEffect(() => {
@@ -200,7 +310,9 @@ export default memo(function MapView({
     const map = new maplibregl.Map({
       container,
       style: STYLE_URL,
-      center: TUNIS_CENTER,
+      center: initialCenter
+        ? [initialCenter.lng, initialCenter.lat]
+        : TUNIS_CENTER,
       zoom: DEFAULT_ZOOM,
       maxBounds: TUNISIA_MAX_BOUNDS,
       minZoom: 5,
@@ -210,14 +322,51 @@ export default memo(function MapView({
       // transparent patches (the container background) when the buffer is
       // cleared between frames or after a resize.
       canvasContextAttributes: { preserveDrawingBuffer: true },
-      attributionControl: { compact: true },
+      attributionControl: false,
     });
     mapRef.current = map;
+
+    // If the MapTiler key is domain-restricted, the style JSON returns 403
+    // before 'load' fires. Fall back to OpenFreeMap so the map stays
+    // functional when accessed from a LAN IP or unlisted origin.
+    let layersAdded = false;
+    let styleFallbackUsed = false;
+    map.on("error", (e) => {
+      const status = (e.error as { status?: number }).status;
+      if (
+        MAPTILER_KEY &&
+        !styleFallbackUsed &&
+        !layersAdded &&
+        status != null &&
+        status >= 400
+      ) {
+        styleFallbackUsed = true;
+        map.setStyle(FALLBACK_STYLE_URL);
+      }
+    });
 
     let moveTimeout: number | undefined;
 
     const emitBounds = () => {
-      const bounds = map.getBounds();
+      let bounds = map.getBounds();
+      if (isDrivingRef.current) {
+        const loaded = drivingAreaRef.current;
+        if (
+          loaded &&
+          Date.now() - loaded.at < DRIVING_BOUNDS_MAX_AGE_MS &&
+          loaded.bounds.contains(bounds.getSouthWest()) &&
+          loaded.bounds.contains(bounds.getNorthEast())
+        ) {
+          return;
+        }
+        const height = bounds.getNorth() - bounds.getSouth();
+        const width = bounds.getEast() - bounds.getWest();
+        bounds = new maplibregl.LngLatBounds(
+          [bounds.getWest() - width, bounds.getSouth() - height],
+          [bounds.getEast() + width, bounds.getNorth() + height],
+        );
+        drivingAreaRef.current = { bounds, at: Date.now() };
+      }
       callbacksRef.current.onBoundsChange?.({
         south: bounds.getSouth(),
         west: bounds.getWest(),
@@ -231,7 +380,15 @@ export default memo(function MapView({
     };
 
     const handleClick = (event: MapMouseEvent) => {
-      if (!map.getLayer("reports-points")) return;
+      // Markers and routes are drawn a moment after the map appears. Until
+      // then, a tap can only mean the place itself.
+      if (!map.getLayer("reports-points")) {
+        callbacksRef.current.onMapClick?.({
+          lat: event.lngLat.lat,
+          lng: event.lngLat.lng,
+        });
+        return;
+      }
       const cluster = map.queryRenderedFeatures(event.point, {
         layers: ["reports-clusters", "reports-cluster-count"],
       })[0];
@@ -253,7 +410,7 @@ export default memo(function MapView({
         return;
       }
       const reportFeature = map.queryRenderedFeatures(event.point, {
-        layers: ["reports-points"],
+        layers: ["reports-points", "reports-points-bg"],
       })[0];
       const reportId = reportFeature?.properties?.id;
       if (typeof reportId === "string") {
@@ -263,6 +420,21 @@ export default memo(function MapView({
           return;
         }
       }
+      // A finger is wider than the line, so look around the tap.
+      const { x, y } = event.point;
+      const alternative = map.queryRenderedFeatures(
+        [
+          [x - 12, y - 12],
+          [x + 12, y + 12],
+        ],
+        { layers: ["route-alternatives-line"] },
+      )[0];
+      if (alternative) {
+        callbacksRef.current.onRouteSelect?.(
+          Number(alternative.properties?.index),
+        );
+        return;
+      }
       callbacksRef.current.onMapClick?.({
         lat: event.lngLat.lat,
         lng: event.lngLat.lng,
@@ -270,24 +442,35 @@ export default memo(function MapView({
     };
 
     map.on("load", () => {
-      addMapLayers(map);
-      for (const layer of [
-        "reports-clusters",
-        "reports-cluster-count",
-        "reports-points",
-      ]) {
-        map.on("mouseenter", layer, () => {
-          map.getCanvas().style.cursor = "pointer";
-        });
-        map.on("mouseleave", layer, () => {
-          map.getCanvas().style.cursor = "";
-        });
-      }
-      map.resize();
-      setMapReady(true);
-      emitBounds();
+      if (layersAdded) return;
+      layersAdded = true;
+      void loadMarkerImages(map).then(() => {
+        // The map may have been removed while the images were loading.
+        if (mapRef.current !== map) return;
+        addMapLayers(map);
+        for (const layer of [
+          "reports-clusters",
+          "reports-cluster-count",
+          "reports-points",
+          "reports-points-bg",
+        ]) {
+          map.on("mouseenter", layer, () => {
+            map.getCanvas().style.cursor = "pointer";
+          });
+          map.on("mouseleave", layer, () => {
+            map.getCanvas().style.cursor = "";
+          });
+        }
+        map.resize();
+        setMapReady(true);
+        emitBounds();
+      });
     });
     map.on("click", handleClick);
+    map.on("dragstart", () => {
+      isFollowingRef.current = false;
+      callbacksRef.current.onMapDrag?.();
+    });
     map.on("moveend", handleMoveEnd);
 
     // Keep the canvas in sync with the container: window resizing, mobile
@@ -320,10 +503,11 @@ export default memo(function MapView({
       map.remove();
       mapRef.current = null;
       userMarkerRef.current = null;
-      draftMarkerRef.current = null;
+      hasCenteredOnUserRef.current = false;
       endpointMarkersRef.current = [];
       setMapReady(false);
     };
+    // The opening position is read once; later changes must not rebuild the map.
   }, []);
 
   // Reports → clustered GeoJSON source.
@@ -334,7 +518,12 @@ export default memo(function MapView({
     if (!source) return;
     const features = reports.map((report) => ({
       type: "Feature" as const,
-      properties: { id: report.id, color: markerColor(report) },
+      properties: {
+        id: report.id,
+        color: markerColor(report),
+        icon: iconName(report),
+        opacity: report.status === "resolved" ? 0.6 : 1,
+      },
       geometry: {
         type: "Point" as const,
         coordinates: [report.lng, report.lat] as [number, number],
@@ -355,7 +544,10 @@ export default memo(function MapView({
 
     const toLineFeature = (route: RouteOptionDto) => ({
       type: "Feature" as const,
-      properties: { color: routeColors[route.riskLabel] },
+      properties: {
+        color: routeColors[route.riskLabel],
+        index: routes?.indexOf(route) ?? 0,
+      },
       geometry: {
         type: "LineString" as const,
         coordinates: route.geometry.map(
@@ -405,40 +597,55 @@ export default memo(function MapView({
             .addTo(map);
           endpointMarkersRef.current.push(marker);
         };
-        addEndpoint("A", "#0f283c", [start[1], start[0]]);
+        // While driving, the start marker would cover the car.
+        if (!driving) addEndpoint("A", "#0f283c", [start[1], start[0]]);
         addEndpoint("B", "#03ab82", [end[1], end[0]]);
       }
     }
-  }, [routes, routeIndex, selectedRoute, mapReady]);
+  }, [routes, routeIndex, selectedRoute, mapReady, driving]);
 
-  // Fit the map to the selected route.
+  // Fit the map to every option once, so switching between them compares
+  // routes on the same view.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady || !routes || routes.length === 0) return;
-    const route = routes[routeIndex] ?? routes[0];
-    if (!route || route.geometry.length === 0) return;
+    // While driving the map follows the car. It shows the trip again after.
+    if (!map || !mapReady || !routesKey || driving) return;
+    const points = (routesRef.current ?? []).flatMap((route) => route.geometry);
+    if (points.length === 0) return;
     let south = Number.POSITIVE_INFINITY;
     let north = Number.NEGATIVE_INFINITY;
     let west = Number.POSITIVE_INFINITY;
     let east = Number.NEGATIVE_INFINITY;
-    for (const [lat, lng] of route.geometry) {
+    for (const [lat, lng] of points) {
       south = Math.min(south, lat);
       north = Math.max(north, lat);
       west = Math.min(west, lng);
       east = Math.max(east, lng);
     }
+    // Keep both ends clear of the search bar and the route card.
+    const { clientWidth, clientHeight } = map.getContainer();
+    const isWide = clientWidth >= 768;
+    const isRtl = document.documentElement.dir === "rtl";
+    const controlsSide = 84; // zoom buttons
+    const cardSide = isWide ? Math.min(440, clientWidth * 0.55) : 48;
     map.fitBounds(
       [
         [west, south],
         [east, north],
       ],
       {
-        padding: { top: 170, bottom: 300, left: 48, right: 48 },
+        padding: {
+          top: 160,
+          bottom: isWide ? 60 : Math.min(330, clientHeight * 0.42),
+          left: isRtl ? controlsSide : cardSide,
+          right: isRtl ? cardSide : controlsSide,
+        },
         maxZoom: 15,
+        bearing: 0,
         duration: 600,
       },
     );
-  }, [routes, routeIndex, mapReady]);
+  }, [routesKey, mapReady, driving]);
 
   // Search result pans the map.
   useEffect(() => {
@@ -446,112 +653,192 @@ export default memo(function MapView({
     if (!map || !mapReady || !searchLocation) return;
     map.easeTo({
       center: [searchLocation.lng, searchLocation.lat],
+      ...(searchLocation.zoom ? { zoom: searchLocation.zoom } : {}),
       duration: 800,
     });
   }, [searchLocation, mapReady]);
 
-  // User location jumps the map and shows a blue dot.
+  // Pin on the chosen place. On phones, keep it clear of the bottom card.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !placePin) return;
+    const element = document.createElement("div");
+    element.className = "t3adi-place-pin";
+    element.innerHTML =
+      '<svg width="34" height="44" viewBox="0 0 34 44" aria-hidden="true"><path d="M17 1.500C8.400 1.500 1.500 8.400 1.500 17 1.500 28.500 17 42.500 17 42.500S32.500 28.500 32.500 17C32.500 8.400 25.600 1.500 17 1.500Z" fill="#0F283C" stroke="#ffffff" stroke-width="2.500"/><circle cx="17" cy="17" r="5.500" fill="#FBB615"/></svg>';
+    const position: [number, number] = [placePin.lng, placePin.lat];
+    const marker = new maplibregl.Marker({ element, anchor: "bottom" })
+      .setLngLat(position)
+      .addTo(map);
+    const visibleHeight = map.getContainer().clientHeight - 230;
+    if (map.project(position).y > visibleHeight && !map.isMoving()) {
+      map.easeTo({ center: position, duration: 400 });
+    }
+    return () => {
+      marker.remove();
+    };
+  }, [placePin]);
+
+  // The blue dot follows the user. The map only moves for the first position,
+  // so a driver can look around without being pulled back.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady || !userLocation) return;
-    map.jumpTo({
-      center: [userLocation.lng, userLocation.lat],
-      zoom: USER_LOCATION_ZOOM,
-    });
+    if (!hasCenteredOnUserRef.current) {
+      hasCenteredOnUserRef.current = true;
+      if (!isMapInUseRef.current) {
+        map.jumpTo({
+          center: [userLocation.lng, userLocation.lat],
+          zoom: USER_LOCATION_ZOOM,
+        });
+      }
+    }
     if (!userMarkerRef.current) {
       const element = document.createElement("div");
       element.className = "t3adi-user-dot";
-      userMarkerRef.current = new maplibregl.Marker({ element })
+      userMarkerRef.current = new maplibregl.Marker({
+        element,
+        rotationAlignment: "map",
+      })
         .setLngLat([userLocation.lng, userLocation.lat])
         .addTo(map);
     } else {
       userMarkerRef.current.setLngLat([userLocation.lng, userLocation.lat]);
     }
+    userMarkerRef.current.setRotation(userLocation.heading ?? 0);
   }, [userLocation, mapReady]);
 
-  // Draft location pin (draggable).
+  const followUser = useCallback(() => {
+    const map = mapRef.current;
+    if (!map || !userLocation) return;
+    const { heading } = userLocation;
+    map.easeTo({
+      center: [userLocation.lng, userLocation.lat],
+      zoom: DRIVING_ZOOM,
+      ...(heading == null ? {} : { bearing: heading }),
+      // The car sits low on the screen, leaving room for the road ahead.
+      offset: [0, map.getContainer().clientHeight * 0.18],
+      duration: 900,
+      easing: (progress) => progress,
+    });
+  }, [userLocation]);
+
+  useEffect(() => {
+    isFollowingRef.current = driving;
+    drivingAreaRef.current = null;
+    userMarkerRef.current?.getElement().classList.toggle("is-driving", driving);
+  }, [driving]);
+
+  useEffect(() => {
+    if (driving && mapReady && isFollowingRef.current) followUser();
+  }, [driving, mapReady, followUser]);
+
+  // Pulsing ring on the newly submitted report marker.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady) return;
-    if (!draftLocation) {
-      draftMarkerRef.current?.remove();
-      draftMarkerRef.current = null;
-      return;
+    if (highlightMarkerRef.current) {
+      highlightMarkerRef.current.remove();
+      highlightMarkerRef.current = null;
     }
-    if (!draftMarkerRef.current) {
-      const element = document.createElement("div");
-      element.className = "t3adi-pin-wrapper";
-      element.innerHTML =
-        '<span class="t3adi-pin selected-pin" style="--pin-color:#2563eb"><span class="t3adi-pin-core"></span></span>';
-      const marker = new maplibregl.Marker({
-        element,
-        draggable: true,
-        anchor: "bottom",
-      })
-        .setLngLat([draftLocation.lng, draftLocation.lat])
-        .addTo(map);
-      marker.on("dragend", () => {
-        const lngLat = marker.getLngLat();
-        callbacksRef.current.onDraftLocationChange?.({
-          lat: lngLat.lat,
-          lng: lngLat.lng,
-        });
-      });
-      draftMarkerRef.current = marker;
-    } else {
-      draftMarkerRef.current.setLngLat([draftLocation.lng, draftLocation.lat]);
-    }
-  }, [draftLocation, mapReady]);
-
-  // Replay the drop animation when a new location is chosen.
-  useEffect(() => {
-    if (!selectionPulse) return;
-    const element = draftMarkerRef.current?.getElement();
-    const pin = element?.querySelector<HTMLElement>(".t3adi-pin");
-    if (!pin) return;
-    pin.classList.remove("selected-pin");
-    void pin.offsetWidth;
-    pin.classList.add("selected-pin");
-  }, [selectionPulse]);
+    if (!map || !highlightedPosition) return;
+    const el = document.createElement("div");
+    el.className = "report-pulse";
+    const marker = new maplibregl.Marker({ element: el, anchor: "center" })
+      .setLngLat([highlightedPosition.lng, highlightedPosition.lat])
+      .addTo(map);
+    highlightMarkerRef.current = marker;
+    return () => {
+      marker.remove();
+      highlightMarkerRef.current = null;
+    };
+  }, [highlightedPosition]);
 
   return (
     <div className="map-stage relative h-full w-full">
       <div ref={containerRef} className="maplibre-map h-full w-full" />
-      <div className="map-control-panel" aria-label={mapLabels.mapControls}>
-        <button
-          type="button"
-          className="map-control-button"
-          aria-label={mapLabels.zoomIn}
-          title={mapLabels.zoomIn}
-          onClick={() => mapRef.current?.zoomIn()}
-        >
-          <span aria-hidden="true">+</span>
-        </button>
-        <button
-          type="button"
-          className="map-control-button"
-          aria-label={mapLabels.zoomOut}
-          title={mapLabels.zoomOut}
-          onClick={() => mapRef.current?.zoomOut()}
-        >
-          <span aria-hidden="true">−</span>
-        </button>
-        <button
-          type="button"
-          className="map-control-button map-control-location"
-          aria-label={mapLabels.centerLocation}
-          title={mapLabels.centerLocation}
-          disabled={!userLocation}
-          onClick={() => {
-            if (!userLocation) return;
-            mapRef.current?.flyTo({
-              center: [userLocation.lng, userLocation.lat],
-              zoom: USER_LOCATION_ZOOM,
-            });
-          }}
-        >
-          <span aria-hidden="true">⌖</span>
-        </button>
+      <div
+        className={`map-control-panel${driving ? " is-driving" : ""}`}
+        aria-label={mapLabels.mapControls}
+      >
+        <div className="map-zoom-group">
+          <button
+            type="button"
+            className="map-control-button"
+            aria-label={mapLabels.zoomIn}
+            title={mapLabels.zoomIn}
+            onClick={() => mapRef.current?.zoomIn()}
+          >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
+          <div className="map-control-divider" />
+          <button
+            type="button"
+            className="map-control-button"
+            aria-label={mapLabels.zoomOut}
+            title={mapLabels.zoomOut}
+            onClick={() => mapRef.current?.zoomOut()}
+          >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M5 12h14" />
+            </svg>
+          </button>
+        </div>
+        <div className="map-location-group">
+          <button
+            type="button"
+            className="map-control-button"
+            aria-label={mapLabels.centerLocation}
+            title={mapLabels.centerLocation}
+            onClick={() => {
+              if (!userLocation) {
+                onLocateRequest?.();
+                return;
+              }
+              if (driving) {
+                isFollowingRef.current = true;
+                followUser();
+                return;
+              }
+              mapRef.current?.flyTo({
+                center: [userLocation.lng, userLocation.lat],
+                zoom: USER_LOCATION_ZOOM,
+              });
+            }}
+          >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z" />
+            </svg>
+          </button>
+        </div>
       </div>
     </div>
   );

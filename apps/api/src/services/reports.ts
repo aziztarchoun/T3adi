@@ -197,7 +197,9 @@ export async function listReports(
   bounds?: ReportBounds,
   filters: ReportFilters & { limit?: number } = {},
 ): Promise<ReportDto[]> {
-  const conditions = ["r.status <> 'hidden'", NOT_EXPIRED_SQL];
+  // A resolved hazard is gone: it must not stay on the map or count as a
+  // danger on a route.
+  const conditions = ["r.status = 'active'", NOT_EXPIRED_SQL];
   const values: Array<number | string> = [];
   if (bounds) {
     const start = values.length + 1;
@@ -233,12 +235,16 @@ export async function createReport(
   try {
     await client.query("BEGIN");
     const deviceId = await ensureDevice(client, deviceToken);
+    // Reports saved offline arrive late: they count from when they were made.
+    const ageSeconds = input.ageSeconds ?? 0;
     const duplicate = await client.query<{ id: string }>(
       `SELECT id
        FROM reports
        WHERE type = $1
          AND status = 'active'
-         AND created_at >= now() - interval '30 minutes'
+         AND created_at BETWEEN
+           now() - make_interval(secs => $4) - interval '30 minutes'
+           AND now() - make_interval(secs => $4) + interval '30 minutes'
          AND ST_DWithin(
            location,
            ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography,
@@ -247,7 +253,7 @@ export async function createReport(
        ORDER BY created_at DESC
        LIMIT 1
        FOR UPDATE`,
-      [input.type, input.lng, input.lat],
+      [input.type, input.lng, input.lat, ageSeconds],
     );
 
     if (duplicate.rows[0]) {
@@ -256,16 +262,21 @@ export async function createReport(
         [duplicate.rows[0].id, deviceId],
       );
       await client.query(
-        `INSERT INTO confirmations (id, report_id, device_id, vote)
-         VALUES ($1, $2, $3, 'confirm')
+        // A late report must not replace a vote made after it.
+        `INSERT INTO confirmations (id, report_id, device_id, vote, created_at)
+         VALUES ($1, $2, $3, 'confirm', now() - make_interval(secs => $4))
          ON CONFLICT (report_id, device_id)
-         DO UPDATE SET vote = 'confirm', created_at = now()`,
-        [randomUUID(), duplicate.rows[0].id, deviceId],
+         DO UPDATE SET vote = 'confirm', created_at = EXCLUDED.created_at
+         WHERE confirmations.created_at <= EXCLUDED.created_at`,
+        [randomUUID(), duplicate.rows[0].id, deviceId, ageSeconds],
       );
       if (previousVote.rows[0]?.vote !== "confirm") {
         await client.query(
-          "UPDATE reports SET last_confirmed_at = now() WHERE id = $1",
-          [duplicate.rows[0].id],
+          `UPDATE reports
+           SET last_confirmed_at =
+             GREATEST(last_confirmed_at, now() - make_interval(secs => $2))
+           WHERE id = $1`,
+          [duplicate.rows[0].id, ageSeconds],
         );
       }
       if (input.photoUrl) {
@@ -285,8 +296,9 @@ export async function createReport(
     const id = randomUUID();
     await client.query(
       `INSERT INTO reports
-       (id, reporter_device_id, location, type, severity, description, photo_url, last_confirmed_at)
-       VALUES ($1, $2, ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography, $5, $6, $7, $8, now())`,
+       (id, reporter_device_id, location, type, severity, description, photo_url, created_at, last_confirmed_at)
+       VALUES ($1, $2, ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography, $5, $6, $7, $8,
+         now() - make_interval(secs => $9), now() - make_interval(secs => $9))`,
       [
         id,
         deviceId,
@@ -296,12 +308,13 @@ export async function createReport(
         input.severity,
         input.description ?? null,
         input.photoUrl ?? null,
+        ageSeconds,
       ],
     );
     await client.query(
-      `INSERT INTO confirmations (id, report_id, device_id, vote)
-       VALUES ($1, $2, $3, 'confirm')`,
-      [randomUUID(), id, deviceId],
+      `INSERT INTO confirmations (id, report_id, device_id, vote, created_at)
+       VALUES ($1, $2, $3, 'confirm', now() - make_interval(secs => $4))`,
+      [randomUUID(), id, deviceId, ageSeconds],
     );
     const created = await client.query<ReportRow>(
       `${reportSelect} WHERE r.id = $1 GROUP BY r.id`,

@@ -1,125 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import {
   REPORT_SEVERITIES,
+  REPORT_TYPES,
   type CreateReportInput,
   type ReportSeverity,
   type ReportType,
 } from "@road-safety-map/shared";
 import { uploadReportPhoto } from "../api/reports";
 import { type Language, translations } from "../i18n";
+import { signUrl } from "../utils/signs";
+import HazardIcon from "./HazardIcon";
 
 interface ReportFormProps {
   onSubmit: (input: CreateReportInput) => Promise<void>;
   onCancel: () => void;
   defaultLat: number;
   defaultLng: number;
+  /** The position is too rough to place a report on the right road. */
+  positionUncertain: boolean;
   language: Language;
-  onAdjustLocation: () => void;
-}
-
-const typeOptions = [
-  { value: "flooding", icon: "flooding" },
-  { value: "pothole", icon: "pothole" },
-  { value: "blocked", icon: "blocked" },
-  { value: "accident_obstacle", icon: "accident" },
-  { value: "other", icon: "other" },
-] as const;
-
-const severityStyles: Record<
-  ReportSeverity,
-  { dot: string; selected: string; ring: string }
-> = {
-  safe: {
-    dot: "bg-emerald-500",
-    selected: "border-emerald-500 bg-emerald-50 text-emerald-950",
-    ring: "ring-emerald-500/40",
-  },
-  caution: {
-    dot: "bg-amber-400",
-    selected: "border-amber-400 bg-amber-50 text-amber-950",
-    ring: "ring-amber-400/40",
-  },
-  dangerous: {
-    dot: "bg-rose-500",
-    selected: "border-rose-500 bg-rose-50 text-rose-950",
-    ring: "ring-rose-500/40",
-  },
-  blocked: {
-    dot: "bg-[#0f283c]",
-    selected: "border-[#0f283c] bg-[#0f283c] text-white",
-    ring: "ring-[#0f283c]/30",
-  },
-};
-
-function HazardIcon({ type }: { type: (typeof typeOptions)[number]["icon"] }) {
-  const paths = {
-    flooding: (
-      <>
-        <path d="M3 9c2.2-2 4.2-2 6.4 0s4.2 2 6.4 0 4.2-2 6.4 0 4.2 2 6.4 0" />
-        <path d="M3 15c2.2-2 4.2-2 6.4 0s4.2 2 6.4 0 4.2-2 6.4 0 4.2 2 6.4 0" />
-        <path d="M3 21c2.2-2 4.2-2 6.4 0s4.2 2 6.4 0 4.2-2 6.4 0 4.2 2 6.4 0" />
-      </>
-    ),
-    pothole: (
-      <>
-        <path d="M8 5h16l5 22H3L8 5Z" />
-        <ellipse
-          cx="16"
-          cy="20"
-          rx="5.5"
-          ry="3.2"
-          fill="currentColor"
-          stroke="none"
-        />
-        <path d="M11 20c1.8 1.3 3.2 1.3 5 0 1.8 1.3 3.2 1.3 5 0" />
-      </>
-    ),
-    blocked: (
-      <>
-        <path d="M4 26h24M8 26V9m16 17V9" />
-        <path d="M5 9h22v8H5Z" />
-        <path d="m8 9 8 8m0-8-8 8m8-8 8 8m0-8-8 8" />
-      </>
-    ),
-    accident: (
-      <>
-        <path d="m16 3 13 24H3L16 3Z" />
-        <path d="M16 11v7m0 4h.01" />
-      </>
-    ),
-    other: (
-      <>
-        <path d="M16 28s9-8.2 9-15A9 9 0 1 0 7 13c0 6.8 9 15 9 15Z" />
-        <circle cx="16" cy="13" r="3" />
-      </>
-    ),
-  };
-
-  return (
-    <svg
-      aria-hidden="true"
-      className="h-5 w-5 shrink-0"
-      fill="none"
-      viewBox="0 0 32 32"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="2.6"
-    >
-      {paths[type]}
-    </svg>
-  );
-}
-
-function StepNumber({ value }: { value: number }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#0f283c] text-[10px] font-bold text-white"
-    >
-      {value}
-    </span>
-  );
 }
 
 export default function ReportForm({
@@ -127,8 +26,8 @@ export default function ReportForm({
   onCancel,
   defaultLat,
   defaultLng,
+  positionUncertain,
   language,
-  onAdjustLocation,
 }: ReportFormProps) {
   const copy = translations[language];
   const [type, setType] = useState<ReportType | null>(null);
@@ -138,6 +37,7 @@ export default function ReportForm({
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [descriptionOpen, setDescriptionOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -154,7 +54,6 @@ export default function ReportForm({
     setUploadError(null);
     const file = event.target.files?.[0];
     if (!file) return;
-
     if (file.size > 5 * 1024 * 1024) {
       setUploadError(copy.photoTooLarge);
       return;
@@ -166,14 +65,12 @@ export default function ReportForm({
     setPhotoFile(null);
     setPhotoPreview(null);
     setUploadError(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
+    if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!type || !severity) return;
+    if (submitDisabled) return;
     setIsSubmitting(true);
     setUploadError(null);
 
@@ -202,133 +99,112 @@ export default function ReportForm({
     }
   }
 
-  const submitDisabled = isSubmitting || !type || !severity;
+  const submitDisabled =
+    isSubmitting || !type || !severity || positionUncertain;
+
+  const tileBase =
+    "flex items-center rounded-[14px] border-2 transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2";
+  const tileUnselected =
+    "border-[#C9D1D6] bg-white text-[#0F283C] hover:border-[#8795A0]";
+  const tileSelected = "border-[#0F283C] bg-[#FFF4D6] text-[#0F283C]";
+  const optionalButton =
+    "flex min-h-[52px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-[14px] border border-dashed border-[#8795A0] bg-white px-3 py-2 text-[15px] font-semibold text-[#0F283C] hover:border-[#0F283C]";
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="flex max-h-[calc(100dvh-1.5rem)] w-full flex-col bg-[#f8f8f6]"
-    >
-      <div className="border-b border-[#0f283c]/10 px-4 pb-3 pt-2">
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#0f283c]/20" />
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="text-lg font-bold text-[#0f283c]">
-              {copy.reportTitle}
-            </h2>
-            <button
-              type="button"
-              onClick={onAdjustLocation}
-              className="mt-1 inline-flex max-w-full items-center gap-1.5 rounded-lg py-0.5 text-xs font-semibold text-[#087f68] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#03ab82]"
-            >
-              <svg
-                aria-hidden="true"
-                className="h-3.5 w-3.5 shrink-0"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M12 21s7-6.4 7-11.5A7 7 0 1 0 5 9.5C5 14.6 12 21 12 21Z" />
-                <circle cx="12" cy="9.5" r="2.5" />
-              </svg>
-              <span className="truncate">
-                {copy.adjustLocation} · {defaultLat.toFixed(4)},{" "}
-                {defaultLng.toFixed(4)}
-              </span>
-            </button>
-          </div>
+    <form onSubmit={handleSubmit} className="flex flex-col bg-white">
+      {/* Header */}
+      <div className="px-[18px] pb-3">
+        <div className="flex items-center justify-between -me-2.5">
+          <h2
+            style={{ fontFamily: "var(--font-display)" }}
+            className="text-[1.5rem] font-extrabold leading-tight text-[#0F283C]"
+          >
+            {copy.reportTitle}
+          </h2>
           <button
             type="button"
             onClick={onCancel}
             aria-label={copy.close}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#0f283c]/15 text-[#0f283c] transition-colors hover:bg-[#0f283c]/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#03ab82]"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-[#0F283C] transition-colors hover:bg-[#0F283C]/5 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2"
           >
-            <span aria-hidden="true" className="text-lg leading-none">
-              ✕
-            </span>
+            <svg
+              aria-hidden="true"
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
           </button>
         </div>
-      </div>
 
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4">
-        <p className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-medium leading-5 text-amber-950">
+        <div className="flex items-center gap-2.5 text-[14.5px] leading-snug text-[#4B5B68]">
           <svg
             aria-hidden="true"
-            className="mt-0.5 h-4 w-4 shrink-0"
+            width="20"
+            height="20"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            strokeWidth="2.2"
+            strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"
+            className="shrink-0"
           >
-            <path d="m12 3 10 18H2L12 3Z" />
-            <path d="M12 9v4m0 3h.01" />
+            <path d="M12 21s7-6.5 7-12a7 7 0 0 0-14 0c0 5.5 7 12 7 12ZM12 6.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z" />
           </svg>
-          <span>{copy.reportSafetyNote}</span>
-        </p>
+          <span>{copy.yourLocation}</span>
+        </div>
+      </div>
 
+      {/* Scrollable content */}
+      <div className="flex flex-col gap-4 px-[18px]">
+        {/* Type */}
         <section aria-labelledby="report-type-heading">
-          <div className="mb-2 flex items-center gap-2">
-            <StepNumber value={1} />
-            <p
-              id="report-type-heading"
-              className="text-xs font-bold uppercase tracking-wider text-[#0f283c]"
-            >
-              {copy.hazardType}
-            </p>
-          </div>
+          <h2
+            id="report-type-heading"
+            style={{ fontFamily: "var(--font-display)" }}
+            className="mb-2 text-[17px] font-bold leading-tight text-[#0F283C]"
+          >
+            {copy.hazardType}
+          </h2>
           <div
-            className="grid grid-cols-2 gap-2"
+            className="grid grid-cols-6 gap-2"
             role="radiogroup"
             aria-label={copy.hazardType}
           >
-            {typeOptions.map((option) => {
-              const selected = type === option.value;
+            {REPORT_TYPES.map((option, index) => {
+              const selected = type === option;
               return (
                 <button
-                  key={option.value}
+                  key={option}
                   type="button"
                   role="radio"
                   aria-checked={selected}
-                  onClick={() => setType(option.value)}
-                  className={`flex min-h-[64px] items-center gap-2.5 rounded-2xl border px-2.5 py-2 text-start text-sm font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#03ab82] ${
-                    selected
-                      ? "border-[#03ab82] bg-[#eef8f5] text-[#0f283c] shadow-sm ring-1 ring-[#03ab82]"
-                      : "border-[#0f283c]/15 bg-white text-[#0f283c] hover:border-[#03ab82]/50 hover:bg-white"
-                  }`}
+                  onClick={() => setType(option)}
+                  className={`${tileBase} min-h-[68px] flex-col justify-center gap-1 px-1 py-1.5 text-center text-[14px] font-semibold leading-tight ${index < 3 ? "col-span-2" : "col-span-3"} ${selected ? tileSelected : tileUnselected}`}
                 >
-                  <span
-                    className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl transition-colors ${
-                      selected
-                        ? "bg-[#03ab82] text-white"
-                        : "bg-[#0f283c]/5 text-[#0f283c]"
-                    }`}
-                  >
-                    <HazardIcon type={option.icon} />
-                  </span>
-                  <span className="leading-tight">
-                    {copy.type[option.value]}
-                  </span>
+                  <HazardIcon type={option} size={26} />
+                  {copy.type[option]}
                 </button>
               );
             })}
           </div>
         </section>
 
+        {/* Severity */}
         <section aria-labelledby="report-severity-heading">
-          <div className="mb-2 flex items-center gap-2">
-            <StepNumber value={2} />
-            <p
-              id="report-severity-heading"
-              className="text-xs font-bold uppercase tracking-wider text-[#0f283c]"
-            >
-              {copy.severity}
-            </p>
-          </div>
+          <h2
+            id="report-severity-heading"
+            style={{ fontFamily: "var(--font-display)" }}
+            className="mb-2 text-[17px] font-bold leading-tight text-[#0F283C]"
+          >
+            {copy.severity}
+          </h2>
           <div
             className="grid grid-cols-2 gap-2"
             role="radiogroup"
@@ -336,7 +212,6 @@ export default function ReportForm({
           >
             {REPORT_SEVERITIES.map((option) => {
               const selected = severity === option;
-              const style = severityStyles[option];
               return (
                 <button
                   key={option}
@@ -344,158 +219,179 @@ export default function ReportForm({
                   role="radio"
                   aria-checked={selected}
                   onClick={() => setSeverity(option)}
-                  className={`flex min-h-[52px] items-center gap-2 rounded-2xl border px-3 py-2 text-start text-xs font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#03ab82] ${
-                    selected
-                      ? `${style.selected} shadow-sm ring-2 ring-offset-1 ${style.ring}`
-                      : "border-[#0f283c]/15 bg-white text-[#0f283c] hover:border-[#0f283c]/25"
-                  }`}
+                  className={`${tileBase} min-h-[60px] gap-2 px-2.5 py-1.5 text-start text-[clamp(14px,4.3vw,16px)] font-bold leading-tight ${selected ? tileSelected : tileUnselected}`}
                 >
-                  <span
-                    aria-hidden="true"
-                    className={`h-3 w-3 shrink-0 rounded-full ${style.dot} ${
-                      option === "blocked" && selected
-                        ? "ring-2 ring-white/70"
-                        : ""
-                    }`}
+                  {/* The sign other drivers will see for this report. */}
+                  <img
+                    src={signUrl({ severity: option, type: type ?? "other" })}
+                    alt=""
+                    className="h-[clamp(36px,11.7vw,44px)] w-[clamp(36px,11.7vw,44px)] shrink-0"
                   />
-                  <span className="leading-tight">
-                    {copy.severityLabel[option]}
-                  </span>
+                  {copy.severityLabel[option]}
                 </button>
               );
             })}
           </div>
         </section>
 
-        <section
-          aria-labelledby="report-details-heading"
-          className="rounded-2xl border border-[#0f283c]/10 bg-white p-3"
-        >
-          <div className="mb-3 flex items-center gap-2">
-            <StepNumber value={3} />
-            <p
-              id="report-details-heading"
-              className="text-xs font-bold uppercase tracking-wider text-[#0f283c]"
-            >
-              {copy.reportOptionalDetails}
-            </p>
-          </div>
+        {/* Optional: photo + description */}
+        <section aria-labelledby="report-optional-heading">
+          <h2
+            id="report-optional-heading"
+            style={{ fontFamily: "var(--font-display)" }}
+            className="mb-2 text-[17px] font-bold leading-tight text-[#0F283C]"
+          >
+            {copy.reportOptionalDetails}
+          </h2>
 
           <div className="space-y-3">
-            <div>
-              {photoPreview ? (
-                <div className="relative overflow-hidden rounded-2xl border border-[#0f283c]/10">
-                  <img
-                    src={photoPreview}
-                    alt={copy.photoProof}
-                    className="h-36 w-full object-cover"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleRemovePhoto}
-                    className="absolute end-2 top-2 rounded-lg bg-[#0f283c]/85 px-2.5 py-1 text-xs font-semibold text-white shadow hover:bg-[#0f283c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            {photoPreview && (
+              <div className="relative overflow-hidden rounded-[14px] border border-[#C9D1D6]">
+                <img
+                  src={photoPreview}
+                  alt={copy.photoProof}
+                  className="h-36 w-full object-cover"
+                />
+                <button
+                  type="button"
+                  onClick={handleRemovePhoto}
+                  className="absolute end-2 top-2 min-h-11 rounded-[14px] bg-[#0F283C] px-3 text-[14px] font-bold text-white focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#FBB615]"
+                >
+                  {copy.removePhoto}
+                </button>
+              </div>
+            )}
+            {uploadError && (
+              <p
+                role="alert"
+                className="text-[14px] font-semibold text-[#B91C1C]"
+              >
+                {uploadError}
+              </p>
+            )}
+            {descriptionOpen && (
+              <div>
+                <textarea
+                  autoFocus
+                  aria-label={copy.description}
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
+                  rows={3}
+                  maxLength={200}
+                  placeholder={copy.descriptionPlaceholder}
+                  className="block w-full resize-none rounded-[14px] border border-[#8795A0] bg-white px-3 py-2 text-[16px] text-[#0F283C] outline-none placeholder:text-[#4B5B68] focus:border-[#0F283C] focus:ring-2 focus:ring-[#0F283C]"
+                />
+                <p className="mt-0.5 text-end text-[13px] text-[#4B5B68]">
+                  {description.length}/200
+                </p>
+              </div>
+            )}
+            {(!photoFile || !descriptionOpen) && (
+              <div className="flex gap-2">
+                {!photoFile && (
+                  <label
+                    className={`${optionalButton} focus-within:ring-[3px] focus-within:ring-[#0F283C]`}
                   >
-                    {copy.removePhoto}
-                  </button>
-                </div>
-              ) : (
-                <label className="flex min-h-[72px] cursor-pointer items-center justify-center gap-3 rounded-2xl border border-dashed border-[#0f283c]/25 bg-[#f8f8f6] px-3 py-2 text-xs font-semibold text-[#0f283c] transition-colors hover:border-[#03ab82] hover:bg-[#eef8f5] focus-within:ring-2 focus-within:ring-[#03ab82]">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-[#087f68] shadow-sm">
                     <svg
                       aria-hidden="true"
-                      className="h-5 w-5"
+                      width="20"
+                      height="20"
                       viewBox="0 0 24 24"
                       fill="none"
                       stroke="currentColor"
                       strokeWidth="2"
                       strokeLinecap="round"
                       strokeLinejoin="round"
+                      className="shrink-0"
                     >
-                      <path d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                      <path d="M4 8h3.5l1.5-2.5h6L16.5 8H20v11H4ZM12 10a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6Z" />
                     </svg>
-                  </span>
-                  <span>{copy.addPhoto}</span>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    capture="environment"
-                    className="sr-only"
-                    onChange={handlePhotoSelect}
-                  />
-                </label>
-              )}
-              {uploadError && (
-                <p
-                  role="alert"
-                  className="mt-1.5 text-xs font-semibold text-rose-600"
-                >
-                  {uploadError}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label
-                htmlFor="report-description"
-                className="mb-1 block text-xs font-semibold text-[#6d737b]"
-              >
-                {copy.description}
-              </label>
-              <textarea
-                id="report-description"
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                rows={3}
-                maxLength={200}
-                placeholder={copy.descriptionPlaceholder}
-                className="w-full resize-none rounded-2xl border border-[#0f283c]/15 bg-white px-3 py-2 text-sm text-[#0f283c] outline-none placeholder:text-[#6d737b]/70 focus:border-[#03ab82] focus:ring-2 focus:ring-[#03ab82]/25"
-              />
-              <p
-                className="mt-0.5 text-end text-[11px] text-[#6d737b]"
-                aria-live="polite"
-              >
-                {description.length}/200
-              </p>
-            </div>
+                    {copy.photoShort}
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      capture="environment"
+                      className="sr-only"
+                      onChange={handlePhotoSelect}
+                    />
+                  </label>
+                )}
+                {!descriptionOpen && (
+                  <button
+                    type="button"
+                    onClick={() => setDescriptionOpen(true)}
+                    className={`${optionalButton} focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C]`}
+                  >
+                    <svg
+                      aria-hidden="true"
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      className="shrink-0"
+                    >
+                      <path d="M5 6h14M5 11h14M5 16h9" />
+                    </svg>
+                    {copy.descriptionShort}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </section>
       </div>
 
-      <div className="border-t border-[#0f283c]/10 bg-[#f8f8f6] px-4 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] pt-3">
+      {/* Sticky footer: safety note + submit */}
+      <div className="sticky bottom-0 z-10 mt-4 bg-white px-[18px] pb-[max(1rem,env(safe-area-inset-bottom,0px))] pt-3 shadow-[0_-1px_0_#C9D1D6]">
+        <p className="mb-3 text-[13.5px] leading-snug text-[#4B5B68]">
+          {copy.reportSafetyNote}
+        </p>
+        {positionUncertain && (
+          <p
+            role="status"
+            className="mb-3 rounded-[14px] bg-[#FFF4D6] px-3 py-2.5 text-[14px] font-semibold leading-snug text-[#0F283C]"
+          >
+            {copy.positionUncertain}
+          </p>
+        )}
         <button
           type="submit"
           disabled={submitDisabled}
-          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#03ab82] px-4 text-base font-bold text-white shadow-[0_6px_20px_rgba(3,171,130,0.28)] transition-all hover:bg-[#087f68] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#03ab82] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none"
+          className={`flex min-h-[52px] w-full items-center justify-center gap-2 rounded-[14px] text-[15px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2 disabled:cursor-not-allowed ${
+            submitDisabled
+              ? "bg-[#DDE2E5] text-[#4B5B68]"
+              : "bg-[#FBB615] text-[#0F283C] hover:bg-[#E5A20A]"
+          }`}
         >
           {isSubmitting ? (
             <span>{photoFile ? copy.photoUploading : copy.submitting}</span>
+          ) : !type ? (
+            copy.chooseTypeHint
+          ) : !severity ? (
+            copy.chooseSeverityHint
           ) : (
             <>
               <svg
                 aria-hidden="true"
-                className="h-5 w-5"
+                width="20"
+                height="20"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="2.4"
+                strokeWidth="2.6"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               >
                 <path d="m5 12 4.5 4.5L19 7" />
               </svg>
-              <span>{copy.confirmReport}</span>
+              {copy.reportShort}
             </>
           )}
         </button>
-        {!type || !severity ? (
-          <p
-            className="mt-2 text-center text-[11px] font-medium text-[#6d737b]"
-            aria-live="polite"
-          >
-            {copy.reportRequiredHint}
-          </p>
-        ) : null}
       </div>
     </form>
   );

@@ -1,3 +1,4 @@
+export * from "./googleMaps.js";
 import { z } from "zod";
 
 /**
@@ -44,6 +45,9 @@ export const flagReportSchema = z.object({
 });
 export type FlagReportInput = z.infer<typeof flagReportSchema>;
 
+/** 90 days: after that, no type of report is shown any more. */
+export const MAX_REPORT_AGE_SECONDS = 90 * 24 * 60 * 60;
+
 /** Request body for POST /api/reports */
 export const createReportSchema = z.object({
   lat: z.number().min(-90).max(90),
@@ -52,6 +56,11 @@ export const createReportSchema = z.object({
   severity: z.enum(REPORT_SEVERITIES),
   description: z.string().max(200).optional(),
   photoUrl: z.string().max(1000).optional().nullable(),
+  /**
+   * How long ago the report was made, when it was saved offline and sent later.
+   * An age rather than a date, so a phone with a wrong clock can't misdate it.
+   */
+  ageSeconds: z.number().int().min(0).max(MAX_REPORT_AGE_SECONDS).optional(),
 });
 export type CreateReportInput = z.infer<typeof createReportSchema>;
 

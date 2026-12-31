@@ -6,7 +6,7 @@ export default {
       colors: {
         // Status colors matching docs/PROJECT_PLAN.md Phase 6
         safe: "#16a34a",
-        caution: "#eab308",
+        caution: "#FBB615",
         dangerous: "#dc2626",
         blocked: "#18181b",
       },

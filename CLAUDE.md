@@ -1,0 +1,111 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this project is
+
+T3adi is an open-source community map for reporting dangerous road conditions in Tunisia (flooding, potholes, blocked roads, accidents). Reports have a confidence score that decays over time and can be confirmed or disputed by other drivers. The full design rationale and DB schema live in `docs/PROJECT_PLAN.md`.
+
+Follow `docs/brand-guidelines.md` for all design and text (colors, fonts, logo, voice). Don't run `sync-brand-to-tokens.cjs` in this repo.
+
+## Branches
+
+- `main` is live: merging into it publishes the website. `dev` is where work comes together. Never commit to either directly.
+- Start every ticket from an up-to-date `dev`, on a branch named `feat/`, `fix/`, `docs/` or `chore/` plus a short description.
+- Pull requests go into `dev` and are squashed. Releases go from `dev` to `main` with a merge commit, only when the owner asks.
+- Full rules: `CONTRIBUTING.md`.
+
+## Commands
+
+All commands run from the repo root unless noted.
+
+```bash
+# Development (run in separate terminals)
+npm run dev:api          # Express API on http://localhost:4000
+npm run dev:web          # Vite frontend on http://localhost:5173
+
+# Database
+npm run db:migrate --workspace=apps/api   # run SQL migrations against DATABASE_URL
+
+# Build
+npm run build            # builds shared → api → web in order
+
+# Lint / typecheck
+npm run lint             # ESLint on all workspaces
+npm run typecheck        # tsc --noEmit on all workspaces
+
+# Tests
+npm run test             # all workspaces
+npm run test --workspace=apps/api   # API tests only
+
+# Format
+npm run format           # Prettier write
+npm run format:check     # Prettier check (CI)
+```
+
+**API tests are integration tests** — they require a live PostgreSQL/PostGIS database (`DATABASE_URL` in `.env`). They start and stop real HTTP servers on random ports via `createApp()`. There are no mocks. Run `docker compose up -d` first.
+
+To run a single test file: `npx vitest run apps/api/src/routes/reports.test.ts`
+
+## Environment
+
+Copy `.env.example` to `.env`. Critical vars:
+
+| Variable            | Purpose                                                  |
+| ------------------- | -------------------------------------------------------- |
+| `DATABASE_URL`      | Postgres connection (PostGIS required)                   |
+| `MODERATOR_TOKEN`   | Bearer token for moderation endpoints                    |
+| `ORS_API_KEY`       | OpenRouteService key; falls back to OSRM demo without it |
+| `VITE_MAPTILER_KEY` | MapTiler key for vector tiles                            |
+| `VITE_API_BASE_URL` | Leave blank locally (Vite proxy handles `/api`)          |
+
+## Architecture
+
+### Monorepo layout
+
+```
+packages/shared    Zod schemas + TypeScript types shared by api and web
+apps/api           Express backend
+apps/web           React + Vite frontend
+```
+
+`packages/shared` is built first during `npm run build`. Both apps import it as `@road-safety-map/shared`.
+
+### Backend (`apps/api`)
+
+- **Entry**: `src/index.ts` exports `createApp()` (used in tests) and starts the server when `NODE_ENV !== "test"`.
+- **Routes**: `src/routes/` — `reports.ts`, `routes.ts`, `moderation.ts`, `search.ts`
+- **Services**: `src/services/` — business logic lives here, routes are thin
+- **Database**: `pg` pool in `src/db/client.ts`, raw SQL throughout. Migrations are sequential `.sql` files in `src/db/migrations/` applied in filename order. PostGIS geography columns store coordinates.
+- **Auth**: No user accounts yet. Device identity comes from the `X-Device-Token` request header (a UUID the frontend generates and persists). `moderatorAuth.ts` guards moderation routes with `MODERATOR_TOKEN`.
+- **Routing**: `src/services/routes.ts` calls ORS or OSRM for route geometry, then scores reports within 150 m of the route. Routing geometry from providers is `[lng, lat]`; the API response converts it to `[lat, lng]`.
+- **Photo uploads**: Multer saves to `apps/api/uploads/`; served as static files at `/uploads/`.
+
+### Confidence / freshness algorithm
+
+`calculateConfidence()` in `services/reports.ts`:
+
+```
+confidence = SEVERITY_WEIGHT × recencyFactor × trustFactor × 100
+```
+
+- `recencyFactor` decays linearly from 1 → 0 between the type's `fresh` window and `expires` window (e.g. flooding: fresh 2 h, expires 8 h).
+- `trustFactor = clamp(0.6 + 0.2 × (confirmations − disputes), 0, 1)`
+- Severity weights: safe 0.4, caution 0.6, dangerous 0.8, blocked 1.0
+
+Near-duplicate reports (same type + within 75 m + within 30 minutes) are merged into a confirmation on the existing report rather than creating a new row.
+
+### Frontend (`apps/web`)
+
+- **Entry page**: `src/pages/MapPage.tsx` holds nearly all UI state.
+- **Map**: `src/components/MapView.tsx` uses MapLibre GL with Supercluster for marker clustering.
+- **Data**: `src/hooks/useReports.ts` wraps TanStack Query. It caches the last fetch in `localStorage` as a fallback when offline.
+- **Offline queue**: `src/utils/offlineQueue.ts` stores pending reports in `localStorage` and flushes them when the browser goes back online via a `window online` listener registered in `MapPage`.
+- **i18n**: `src/i18n/index.ts` — three locales (fr default, ar, en). Arabic triggers RTL (`dir="rtl"` on the root element).
+- **API client**: `src/api/reports.ts` and `src/api/search.ts`. In development, Vite proxies `/api` to `localhost:4000`; in production `VITE_API_BASE_URL` is prepended.
+
+### Shared (`packages/shared`)
+
+Exports Zod schemas (`createReportSchema`, `castVoteSchema`, `flagReportSchema`, `routeRiskRequestSchema`) and TypeScript types (`ReportDto`, `RouteRiskDto`, etc.). **Both ends import from here** — do not duplicate type definitions.
+
+@AGENTS.md

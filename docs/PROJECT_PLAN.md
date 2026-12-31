@@ -373,7 +373,7 @@ confidence = severity_weight
 
 | Confidence & votes                                            | Displayed status             |
 | ------------------------------------------------------------- | ---------------------------- |
-| Resolved vote(s) received                                     | 🟢 Cleared                   |
+| Resolved vote(s) received                                     | _(no marker — cleared)_      |
 | confidence ≥ 60 and severity = blocked                        | ⚫ Blocked/impassable        |
 | confidence ≥ 40 and severity = dangerous, or blocked below 60 | 🔴 Dangerous                 |
 | confidence 15–40, or decaying dangerous/blocked               | 🟡 Caution                   |

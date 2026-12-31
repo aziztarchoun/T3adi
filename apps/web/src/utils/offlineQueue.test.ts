@@ -18,6 +18,7 @@ const sampleReport: CreateReportInput = {
 };
 
 afterEach(() => {
+  vi.useRealTimers();
   clearQueue();
   vi.restoreAllMocks();
 });
@@ -32,7 +33,7 @@ describe("offline report queue", () => {
 
     expect(sent).toBe(1);
     expect(submitFn).toHaveBeenCalledTimes(1);
-    expect(submitFn).toHaveBeenCalledWith(sampleReport);
+    expect(submitFn).toHaveBeenCalledWith({ ...sampleReport, ageSeconds: 0 });
     expect(hasQueuedReports()).toBe(false);
   });
 
@@ -47,12 +48,70 @@ describe("offline report queue", () => {
     expect(hasQueuedReports()).toBe(true);
   });
 
-  it("flushes queued reports when the browser comes back online", async () => {
+  it("sends reports left over from an earlier visit on startup", async () => {
     enqueueReport(sampleReport);
     const submitFn = vi.fn().mockResolvedValue(undefined);
     const onFlush = vi.fn();
 
     const stop = registerOnlineFlush(onFlush, submitFn);
+
+    await vi.waitFor(() => expect(onFlush).toHaveBeenCalledWith(1));
+    expect(hasQueuedReports()).toBe(false);
+    stop();
+  });
+
+  it("sends how long ago a saved report was made", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    enqueueReport(sampleReport);
+    vi.setSystemTime(Date.now() + 5 * 60 * 60 * 1_000);
+    const submitFn = vi.fn().mockResolvedValue(undefined);
+
+    await flushQueue(submitFn);
+
+    expect(submitFn).toHaveBeenCalledWith({
+      ...sampleReport,
+      ageSeconds: 5 * 60 * 60,
+    });
+  });
+
+  it("drops a report too old to be shown", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    enqueueReport(sampleReport);
+    vi.setSystemTime(Date.now() + 91 * 24 * 60 * 60 * 1_000);
+    const submitFn = vi.fn();
+
+    expect(await flushQueue(submitFn)).toBe(0);
+    expect(submitFn).not.toHaveBeenCalled();
+    expect(hasQueuedReports()).toBe(false);
+  });
+
+  it("sends each report once when two flushes overlap", async () => {
+    enqueueReport(sampleReport);
+    const submitFn = vi.fn().mockResolvedValue(undefined);
+
+    await Promise.all([flushQueue(submitFn), flushQueue(submitFn)]);
+
+    expect(submitFn).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a report added while another is being sent", async () => {
+    enqueueReport(sampleReport);
+    const submitFn = vi.fn().mockImplementationOnce(async () => {
+      enqueueReport(sampleReport);
+    });
+
+    expect(await flushQueue(submitFn)).toBe(1);
+    expect(hasQueuedReports()).toBe(true);
+  });
+
+  it("flushes queued reports when the browser comes back online", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    enqueueReport(sampleReport);
+    const submitFn = vi.fn().mockResolvedValue(undefined);
+    const onFlush = vi.fn();
+
+    const stop = registerOnlineFlush(onFlush, submitFn);
+    expect(submitFn).not.toHaveBeenCalled();
     window.dispatchEvent(new Event("online"));
 
     await vi.waitFor(() => {
