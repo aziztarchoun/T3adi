@@ -326,7 +326,8 @@ erDiagram
   taken off the map by flags from three different devices (`auto_hidden_at` is
   then set) or by a moderator (kept for audit, never shown publicly).
   `resolved_at` is when it was cleared; hiding keeps it, so restoring brings
-  the report back as it was. `expired` is
+  the report back as it was. `summarized_hidden_at` is the `auto_hidden_at`
+  that the daily summary last told the owner about. `expired` is
   set by the freshness algorithm automatically — reports are never
   deleted outright, which preserves history for later analytics.
 - `confirmations.vote`: `confirm | dispute | resolved`, unique per

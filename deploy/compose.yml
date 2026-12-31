@@ -18,6 +18,10 @@ x-api: &api
     MODERATOR_TOKEN: ${MODERATOR_TOKEN:?}
     ROUTING_PROVIDER: ${ROUTING_PROVIDER:-ors}
     ORS_API_KEY: ${ORS_API_KEY:-}
+    # For the daily summary and its link to the moderation page.
+    TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+    TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    SITE_ADDRESS: ${SITE_ADDRESS:?}
 
 services:
   # The only service reachable from outside.

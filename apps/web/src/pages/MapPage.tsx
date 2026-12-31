@@ -63,6 +63,8 @@ const WEB_BASE_URL =
       env?: Record<string, string | undefined>;
     }
   ).env?.BASE_URL ?? "/";
+// The daily summary links to it (apps/api/src/services/dailySummary.ts).
+const MODERATION_HASH = "#moderation";
 
 interface MapPageProps {
   language: Language;
@@ -141,6 +143,24 @@ export default function MapPage({ language, onLanguageChange }: MapPageProps) {
       : { severity: reportSeverityFilter }),
   });
   const copy = translations[language];
+
+  useEffect(() => {
+    const openFromLink = () => {
+      if (window.location.hash === MODERATION_HASH) setModerationOpen(true);
+    };
+    openFromLink();
+    window.addEventListener("hashchange", openFromLink);
+    return () => window.removeEventListener("hashchange", openFromLink);
+  }, []);
+
+  function closeModeration() {
+    setModerationOpen(false);
+    // So that reloading doesn't open it again, and the link works again.
+    if (window.location.hash === MODERATION_HASH) {
+      const { pathname, search } = window.location;
+      window.history.replaceState(null, "", pathname + search);
+    }
+  }
 
   useEffect(() => {
     if (!actionMessage) return;
@@ -963,7 +983,7 @@ export default function MapPage({ language, onLanguageChange }: MapPageProps) {
           <div className="sticky top-0 z-10 flex justify-end bg-transparent p-3">
             <button
               type="button"
-              onClick={() => setModerationOpen(false)}
+              onClick={closeModeration}
               className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-900 text-lg font-bold text-white shadow-lg hover:bg-slate-700"
               aria-label={copy.close}
             >

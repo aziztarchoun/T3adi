@@ -253,6 +253,10 @@ export const translations = {
             ],
             ["المسارات: OpenRouteService (HeiGIT)", "نقطة الانطلاق والوجهة."],
             [
+              "الملخص اليومي: Telegram",
+              "لكل بلاغ أُخفي تلقائيًا: مكانه ونوعه والأسباب المذكورة. دون معرّفك ولا عنوان IP الخاص بك.",
+            ],
+            [
               "Google Maps",
               "المسار وعنوان IP الخاص بك، فقط إذا ضغطت على «فتح في Google Maps». إذا لصقت رابط Google Maps، قد يفتحه خادمنا بدلًا منك، دون عنوان IP الخاص بك.",
             ],
@@ -626,6 +630,10 @@ export const translations = {
               "Le départ et la destination.",
             ],
             [
+              "Résumé quotidien : Telegram",
+              "Pour chaque signalement masqué automatiquement : son lieu, son type et les raisons données. Jamais votre identifiant ni votre adresse IP.",
+            ],
+            [
               "Google Maps",
               "L'itinéraire et votre adresse IP, seulement si vous touchez « Ouvrir dans Google Maps ». Si vous collez un lien Google Maps, notre serveur peut l'ouvrir pour vous, sans votre adresse IP.",
             ],
@@ -996,6 +1004,10 @@ export const translations = {
             [
               "Routes: OpenRouteService (HeiGIT)",
               "The start and the destination.",
+            ],
+            [
+              "Daily summary: Telegram",
+              "For each report hidden automatically: its place, its type and the reasons given. Never your identifier or your IP address.",
             ],
             [
               "Google Maps",

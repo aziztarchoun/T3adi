@@ -95,7 +95,8 @@ Ports 80 and 443 must be open.
    computer.
 
 7. Start the Release workflow.
-8. Turn on [backups](#backups) and the [downtime alert](#downtime-alert).
+8. Turn on [backups](#backups), the [downtime alert](#downtime-alert) and the
+   [daily summary](#daily-summary).
 
 The server must have the commit's `deploy` folder before its first release, so
 clone the repository after this setup is on the default branch.
@@ -221,6 +222,54 @@ cd /opt/t3adi && export RELEASE=$(cat deploy/.current-release)
 docker compose --env-file deploy/.env -f deploy/compose.yml stop db
 docker compose --env-file deploy/.env -f deploy/compose.yml start db
 ```
+
+## Daily summary
+
+At 20:00 in Tunisia, a Telegram message in French lists the reports that flags
+hid since the last one, with a link to the moderation page. There is no message
+when nothing was hidden. If the server or Telegram is down at 20:00, the message
+leaves once both are back.
+
+1. In Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot` and
+   answer its two questions. It gives you a token. Anyone who has it can use
+   the bot, so only put it in the next step.
+2. On the server, write the token after `TELEGRAM_BOT_TOKEN=`:
+
+   ```bash
+   sudo -u deploy nano /opt/t3adi/deploy/.env
+   ```
+
+3. In Telegram, open your new bot, press **Start** and send it any message.
+   Then get the chat id, which is the number this prints:
+
+   ```bash
+   sudo -u deploy bash -c '. /opt/t3adi/deploy/.env
+     curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getUpdates"' |
+     grep -o '"chat":{"id":-\?[0-9]*'
+   ```
+
+   If it prints nothing, send the bot another message and try again.
+
+4. Write the number after `TELEGRAM_CHAT_ID=` in the same file, then send
+   yourself a test message:
+
+   ```bash
+   sudo -u deploy bash -c '. /opt/t3adi/deploy/.env
+     curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" \
+       -d chat_id="$TELEGRAM_CHAT_ID" -d text="T3adi: test"'
+   ```
+
+5. Restart the API with the new settings, and check that it says
+   `Daily summaries are on`:
+
+   ```bash
+   cd /opt/t3adi && export RELEASE=$(cat deploy/.current-release)
+   docker compose --env-file deploy/.env -f deploy/compose.yml up --detach --wait api
+   docker compose --env-file deploy/.env -f deploy/compose.yml logs api | grep summar
+   ```
+
+If the token leaks, send `/revoke` to @BotFather and repeat steps 2 and 5. To
+turn summaries off, empty both settings and repeat step 5.
 
 ## Look at the server
 

@@ -7,6 +7,7 @@ import moderationRouter from "./routes/moderation.js";
 import reportsRouter from "./routes/reports.js";
 import routesRouter from "./routes/routes.js";
 import searchRouter from "./routes/search.js";
+import { startDailySummaries } from "./services/dailySummary.js";
 import { logError } from "./services/logError.js";
 
 dotenv.config({ path: process.env.DOTENV_CONFIG_PATH ?? "../../.env" });
@@ -80,6 +81,7 @@ if (process.env.NODE_ENV !== "test") {
   const server = app.listen(port, () => {
     console.log(`API listening on http://localhost:${port}`);
   });
+  startDailySummaries();
 
   const shutdown = (signal: string) => {
     console.log(`Received ${signal}, shutting down`);
