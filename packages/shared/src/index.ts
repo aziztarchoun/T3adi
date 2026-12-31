@@ -106,6 +106,8 @@ export interface ReportDto {
   /** How many people vouch for it, counting the reporter. */
   confirmationCount: number;
   clearedCount: number;
+  /** Set while the status is "resolved": it stays on the map for an hour. */
+  clearedAt: string | null;
   /** How many people got through, and the latest of them. */
   passageCount: number;
   lastPassage: { at: string; vehicle: PassageVehicle | null } | null;

@@ -215,7 +215,8 @@ function addMapLayers(map: maplibregl.Map) {
       "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 7, 16, 11],
       "circle-stroke-width": 2.5,
       "circle-stroke-color": "#ffffff",
-      "circle-opacity": 1,
+      "circle-opacity": ["get", "opacity"],
+      "circle-stroke-opacity": ["get", "opacity"],
     },
   });
   map.addLayer({
@@ -522,7 +523,7 @@ export default memo(function MapView({
         id: report.id,
         color: markerColor(report),
         icon: iconName(report),
-        opacity: report.status === "resolved" ? 0.6 : 1,
+        opacity: report.status === "resolved" ? 0.45 : 1,
       },
       geometry: {
         type: "Point" as const,

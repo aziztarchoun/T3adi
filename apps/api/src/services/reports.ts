@@ -33,6 +33,10 @@ const NOT_EXPIRED_SQL = `COALESCE(r.last_confirmed_at, r.created_at) > now() - C
   ELSE interval '24 hours'
 END`;
 
+// People see that a hazard was just cleared, and can bring it back. Without
+// this, two fake devices could silently erase a road that is really cut.
+const CLEARED_VISIBLE_SQL = "interval '1 hour'";
+
 export interface ReportBounds {
   south: number;
   west: number;
@@ -56,6 +60,7 @@ type ReportRow = {
   status: ReportStatus;
   created_at: Date;
   last_confirmed_at: Date | null;
+  resolved_at: Date | null;
   confirmation_count: string;
   cleared_count: string;
   contested: boolean;
@@ -117,6 +122,8 @@ function toReportDto(row: ReportRow): ReportDto {
     lastConfirmedAt: row.last_confirmed_at?.toISOString() ?? null,
     confirmationCount,
     clearedCount,
+    clearedAt:
+      status === "resolved" ? (row.resolved_at?.toISOString() ?? null) : null,
     passageCount,
     lastPassage: row.last_passage_at && {
       at: row.last_passage_at.toISOString(),
@@ -149,6 +156,7 @@ const reportSelect = `
     r.status,
     r.created_at,
     r.last_confirmed_at,
+    r.resolved_at,
     COUNT(c.id) FILTER (WHERE c.vote = 'still_there') AS confirmation_count,
     COUNT(c.id) FILTER (WHERE c.vote = 'cleared') AS cleared_count,
     COALESCE(BOOL_OR(
@@ -165,11 +173,17 @@ const reportSelect = `
 
 export async function listReports(
   bounds?: ReportBounds,
-  filters: ReportFilters & { limit?: number } = {},
+  filters: ReportFilters & {
+    limit?: number;
+    /** Also list reports cleared in the last hour, which are not hazards. */
+    includeCleared?: boolean;
+  } = {},
 ): Promise<ReportDto[]> {
-  // A resolved hazard is gone: it must not stay on the map or count as a
-  // danger on a route.
-  const conditions = ["r.status = 'active'", NOT_EXPIRED_SQL];
+  const active = `(r.status = 'active' AND ${NOT_EXPIRED_SQL})`;
+  const cleared = `(r.status = 'resolved' AND r.resolved_at > now() - ${CLEARED_VISIBLE_SQL})`;
+  const conditions = [
+    filters.includeCleared ? `(${active} OR ${cleared})` : active,
+  ];
   const values: Array<number | string> = [];
   if (bounds) {
     const start = values.length + 1;
@@ -190,7 +204,7 @@ export async function listReports(
     `${reportSelect}
      WHERE ${conditions.join(" AND ")}
      GROUP BY r.id
-     ORDER BY r.created_at DESC
+     ORDER BY (r.status = 'active') DESC, r.created_at DESC
      LIMIT $${values.length + 1}`,
     [...values, filters.limit ?? 100],
   );
@@ -207,20 +221,26 @@ export async function createReport(
     const deviceId = await ensureDevice(client, deviceToken);
     // Reports saved offline arrive late: they count from when they were made.
     const ageSeconds = input.ageSeconds ?? 0;
+    // One that was just cleared comes back, however old it is. A late report
+    // from before the clearing joins it too, but leaves it cleared.
     const duplicate = await client.query<{ id: string }>(
       `SELECT id
        FROM reports
        WHERE type = $1
-         AND status = 'active'
-         AND created_at BETWEEN
-           now() - make_interval(secs => $4) - interval '30 minutes'
-           AND now() - make_interval(secs => $4) + interval '30 minutes'
+         AND created_at <=
+           now() - make_interval(secs => $4) + interval '30 minutes'
+         AND (
+           (status = 'active' AND created_at >=
+             now() - make_interval(secs => $4) - interval '30 minutes')
+           OR (status = 'resolved' AND resolved_at >
+             now() - make_interval(secs => $4) - ${CLEARED_VISIBLE_SQL})
+         )
          AND ST_DWithin(
            location,
            ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography,
            75
          )
-       ORDER BY created_at DESC
+       ORDER BY (status = 'active') DESC, created_at DESC
        LIMIT 1
        FOR UPDATE`,
       [input.type, input.lng, input.lat, ageSeconds],
@@ -242,6 +262,13 @@ export async function createReport(
          SET last_confirmed_at =
            GREATEST(last_confirmed_at, now() - make_interval(secs => $2))
          WHERE id = $1`,
+        [duplicate.rows[0].id, ageSeconds],
+      );
+      await client.query(
+        `UPDATE reports
+         SET status = 'active', resolved_at = NULL
+         WHERE id = $1 AND status = 'resolved'
+           AND resolved_at < now() - make_interval(secs => $2)`,
         [duplicate.rows[0].id, ageSeconds],
       );
       if (input.photoUrl) {
@@ -328,14 +355,23 @@ export async function castVote(
         "UPDATE reports SET last_confirmed_at = now() WHERE id = $1",
         [reportId],
       );
+      // A cleared report is current again. A hidden one stays hidden.
+      await client.query(
+        `UPDATE reports SET status = 'active', resolved_at = NULL
+         WHERE id = $1 AND status = 'resolved'`,
+        [reportId],
+      );
     } else if (input.vote === "cleared") {
       // The original reporter can clear the report alone; anyone else
-      // needs two people.
+      // needs two people, since the last time someone vouched for it.
       const isReporter = reportRow.rows[0].reporter_device_id === deviceId;
       let shouldResolve = isReporter;
       if (!shouldResolve) {
         const clearedVotes = await client.query<{ count: string }>(
-          "SELECT COUNT(*) AS count FROM confirmations WHERE report_id = $1 AND vote = 'cleared'",
+          `SELECT COUNT(*) AS count
+           FROM confirmations c JOIN reports r ON r.id = c.report_id
+           WHERE r.id = $1 AND c.vote = 'cleared'
+             AND c.created_at > COALESCE(r.last_confirmed_at, r.created_at)`,
           [reportId],
         );
         shouldResolve = Number(clearedVotes.rows[0]?.count ?? 0) >= 2;

@@ -95,6 +95,8 @@ The API returns a level, never a percentage, and the web app writes the words. S
 
 Routes are scored in `services/routes.ts` by severity × recency × level (confirmed 1.0, unconfirmed 0.7, contested 0.4) × distance. Recency goes from 1 to 0 between the type's `fresh` and `expires` windows (e.g. flooding: fresh 2 h, expires 8 h).
 
+A report is cleared (`status = 'resolved'`) by one "cleared" vote from its reporter, or two from other people since someone last vouched for it. It stays listed for an hour with `clearedAt`, but is not a hazard for routes or drive mode. A "still there" vote, or a new report at the same place within that hour, makes it active again.
+
 Near-duplicate reports (same type + within 75 m + within 30 minutes) are merged into a confirmation on the existing report rather than creating a new row.
 
 ### Frontend (`apps/web`)

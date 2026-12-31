@@ -240,7 +240,7 @@ export default function RouteSheet({
           <button
             type="button"
             onClick={onStart}
-            className="flex min-h-12 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[14px] bg-[#FBB615] px-2 text-[15px] font-bold text-[#0F283C] transition-colors hover:bg-[#E5A20A] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C]"
+            className="flex min-h-12 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-[14px] bg-[#FBB615] px-1.5 text-[clamp(13px,4vw,15px)] font-bold text-[#0F283C] transition-colors hover:bg-[#E5A20A] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C]"
           >
             <svg
               aria-hidden="true"
@@ -257,7 +257,7 @@ export default function RouteSheet({
             href={directionsUrl}
             target="_blank"
             rel="noreferrer"
-            className="flex min-h-12 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[14px] border-[1.5px] border-[#8795A0] bg-white px-2 text-[15px] font-bold text-[#0F283C] no-underline transition-colors hover:bg-[#F1F4F5] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C]"
+            className="flex min-h-12 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-[14px] border-[1.5px] border-[#8795A0] bg-white px-1.5 text-[clamp(13px,4vw,15px)] font-bold text-[#0F283C] no-underline transition-colors hover:bg-[#F1F4F5] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C]"
           >
             <svg
               aria-hidden="true"
@@ -279,7 +279,7 @@ export default function RouteSheet({
             aria-expanded={expanded}
             aria-label={expanded ? copy.showMap : copy.routeDetails}
             onClick={() => onExpandedChange(!expanded)}
-            className="flex min-h-12 min-w-12 shrink-0 items-center justify-center gap-1 rounded-[14px] border border-[#C9D1D6] bg-white px-2.5 text-[15px] font-bold text-[#0F283C] transition-colors hover:bg-[#F1F4F5] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] md:hidden"
+            className="flex min-h-12 min-w-12 shrink-0 items-center justify-center gap-1 rounded-[14px] border border-[#C9D1D6] bg-white px-2 text-[15px] font-bold text-[#0F283C] transition-colors hover:bg-[#F1F4F5] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] md:hidden"
           >
             {hazards.length > 0 && <span>{hazards.length}</span>}
             <svg
