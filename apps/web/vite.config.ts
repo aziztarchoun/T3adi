@@ -59,7 +59,7 @@ export default defineConfig(() => {
               handler: "NetworkFirst",
               options: {
                 // Renamed when the shape of a report changes.
-                cacheName: "api-cache-2",
+                cacheName: "api-cache-3",
                 expiration: { maxEntries: 50, maxAgeSeconds: 60 * 60 },
                 networkTimeoutSeconds: 5,
                 cacheableResponse: { statuses: [0, 200] },

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type {
   CastVoteInput,
+  ConfidenceLevel,
   CreateReportInput,
   PassageVehicle,
   ReportFlagReason,
@@ -22,12 +23,6 @@ const FRESHNESS_WINDOWS_HOURS: Record<
   other: { fresh: 6, expires: 24 },
 };
 
-const SEVERITY_WEIGHT: Record<ReportDto["severity"], number> = {
-  caution: 0.6,
-  dangerous: 0.8,
-  blocked: 1.0,
-};
-
 // SQL version of the expiry windows above, so expired reports are excluded
 // before LIMIT is applied instead of after.
 const NOT_EXPIRED_SQL = `COALESCE(r.last_confirmed_at, r.created_at) > now() - CASE r.type
@@ -37,31 +32,6 @@ const NOT_EXPIRED_SQL = `COALESCE(r.last_confirmed_at, r.created_at) > now() - C
   WHEN 'accident_obstacle' THEN interval '6 hours'
   ELSE interval '24 hours'
 END`;
-
-export function calculateConfidence(
-  type: ReportType,
-  severity: ReportDto["severity"],
-  lastConfirmedAt: Date | null,
-  createdAt: Date,
-  confirmationCount: number,
-  clearedCount: number,
-  passageCount: number,
-  now = Date.now(),
-): number {
-  const freshness = getReportFreshness(type, lastConfirmedAt, createdAt, now);
-  if (freshness.recencyFactor <= 0) return 0;
-  const netWeightedVotes = confirmationCount - clearedCount;
-  const votedTrust = Math.min(1, Math.max(0, 0.6 + 0.2 * netWeightedVotes));
-  // Passages make a report less sure, but can't silence it: one truck, or
-  // several, doesn't mean a small car can pass.
-  const trustFactor = Math.max(
-    Math.min(votedTrust, 0.4),
-    votedTrust - 0.2 * passageCount,
-  );
-  return Math.round(
-    SEVERITY_WEIGHT[severity] * freshness.recencyFactor * trustFactor * 100,
-  );
-}
 
 export interface ReportBounds {
   south: number;
@@ -88,6 +58,7 @@ type ReportRow = {
   last_confirmed_at: Date | null;
   confirmation_count: string;
   cleared_count: string;
+  contested: boolean;
   passage_count: string;
   last_passage_at: Date | null;
   last_passage_vehicle: PassageVehicle | null;
@@ -111,25 +82,14 @@ export function getReportFreshness(
         );
 
   return {
-    ageMinutes: Math.floor(ageHours * 60),
     recencyFactor,
     expired: ageHours >= window.expires,
   };
 }
 
-function freshnessSummary(
-  type: ReportType,
-  lastConfirmedAt: Date | null,
-  createdAt: Date,
-) {
-  const { ageMinutes } = getReportFreshness(type, lastConfirmedAt, createdAt);
-  if (ageMinutes < 1) return "Just reported";
-  if (ageMinutes === 1) return "Confirmed 1 minute ago";
-  if (ageMinutes < 60) return `Confirmed ${ageMinutes} minutes ago`;
-  const ageHours = Math.floor(ageMinutes / 60);
-  return ageHours === 1
-    ? "Confirmed 1 hour ago"
-    : `Confirmed ${ageHours} hours ago`;
+function confidenceLevel(row: ReportRow): ConfidenceLevel {
+  if (row.contested) return "contested";
+  return Number(row.confirmation_count) >= 2 ? "confirmed" : "unconfirmed";
 }
 
 function toReportDto(row: ReportRow): ReportDto {
@@ -162,20 +122,7 @@ function toReportDto(row: ReportRow): ReportDto {
       at: row.last_passage_at.toISOString(),
       vehicle: row.last_passage_vehicle,
     },
-    confidence: calculateConfidence(
-      row.type,
-      row.severity,
-      row.last_confirmed_at,
-      row.created_at,
-      confirmationCount,
-      clearedCount,
-      passageCount,
-    ),
-    freshnessSummary: freshnessSummary(
-      row.type,
-      row.last_confirmed_at,
-      row.created_at,
-    ),
+    confidence: confidenceLevel(row),
   };
 }
 
@@ -204,6 +151,10 @@ const reportSelect = `
     r.last_confirmed_at,
     COUNT(c.id) FILTER (WHERE c.vote = 'still_there') AS confirmation_count,
     COUNT(c.id) FILTER (WHERE c.vote = 'cleared') AS cleared_count,
+    COALESCE(BOOL_OR(
+      c.vote IN ('cleared', 'passage')
+      AND c.created_at > COALESCE(r.last_confirmed_at, r.created_at)
+    ), false) AS contested,
     COUNT(c.id) FILTER (WHERE c.vote = 'passage') AS passage_count,
     MAX(c.created_at) FILTER (WHERE c.vote = 'passage') AS last_passage_at,
     (ARRAY_AGG(c.vehicle ORDER BY c.created_at DESC)

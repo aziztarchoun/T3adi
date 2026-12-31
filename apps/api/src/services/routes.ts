@@ -1,11 +1,12 @@
 import type {
+  ConfidenceLevel,
   ReportDto,
   RouteHazard,
   RouteOptionDto,
   RouteRiskDto,
   RouteRiskRequest,
 } from "@road-safety-map/shared";
-import { listReports } from "./reports.js";
+import { getReportFreshness, listReports } from "./reports.js";
 
 type OsrmResponse = {
   routes?: Array<{
@@ -40,6 +41,20 @@ const severityWeight: Record<ReportDto["severity"], number> = {
   dangerous: 2,
   blocked: 3,
 };
+
+const confidenceWeight: Record<ConfidenceLevel, number> = {
+  confirmed: 1,
+  unconfirmed: 0.7,
+  contested: 0.4,
+};
+
+function recency(report: ReportDto) {
+  return getReportFreshness(
+    report.type,
+    report.lastConfirmedAt ? new Date(report.lastConfirmedAt) : null,
+    new Date(report.createdAt),
+  ).recencyFactor;
+}
 
 // Equirectangular projection around a fixed latitude, good enough for
 // short distances (route proximity checks in the 0-150 m range).
@@ -306,7 +321,8 @@ function evaluateRoute(
       const riskContribution =
         Math.round(
           severityWeight[report.severity] *
-            (report.confidence / 100) *
+            recency(report) *
+            confidenceWeight[report.confidence] *
             proximityFactor *
             100,
         ) / 100;

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import type { Server } from "node:http";
+import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import type { ReportDto } from "@road-safety-map/shared";
+import type { ReportDto, RouteRiskDto } from "@road-safety-map/shared";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../index.js";
 
@@ -62,6 +62,37 @@ async function vote(
   );
   expect(response.status).toBe(200);
   return (await response.json()) as ReportDto;
+}
+
+/** The hazards of a trip that drives straight over a report. */
+async function hazardsAt({ lat, lng }: ReportDto) {
+  const half = 0.0005;
+  const provider = createServer((_req, res) => {
+    const coordinates = [
+      [lng - half, lat],
+      [lng + half, lat],
+    ];
+    res.setHeader("Content-Type", "application/json");
+    res.end(
+      JSON.stringify({
+        routes: [{ distance: 100, duration: 10, geometry: { coordinates } }],
+      }),
+    );
+  });
+  await new Promise<void>((done) => provider.listen(0, "127.0.0.1", done));
+  const { port } = provider.address() as AddressInfo;
+  vi.stubEnv("ROUTING_PROVIDER", "osrm");
+  vi.stubEnv("ROUTING_PROVIDER_URL", `http://127.0.0.1:${port}`);
+  try {
+    const response = await fetch(
+      `${baseUrl}/api/routes/risk?originLat=${lat}&originLng=${lng - half}&destinationLat=${lat}&destinationLng=${lng + half}`,
+    );
+    expect(response.status).toBe(200);
+    return ((await response.json()) as RouteRiskDto).routes[0]?.hazards ?? [];
+  } finally {
+    provider.closeAllConnections();
+    await new Promise((done) => provider.close(done));
+  }
 }
 
 describe("votes", () => {
@@ -195,18 +226,15 @@ describe("passages", () => {
     });
   });
 
-  it("lowers confidence but never removes the report or its warning", async () => {
+  it("never removes the report or its warning", async () => {
     const created = await report("reporter");
-    const first = await vote(created.id, "passage", "driver-0");
-    expect(first.confidence).toBeLessThan(created.confidence);
-
-    for (let driver = 1; driver < 8; driver += 1) {
+    for (let driver = 0; driver < 8; driver += 1) {
       await vote(created.id, "passage", `driver-${driver}`);
     }
     const last = await vote(created.id, "passage", "reporter");
 
     expect(last).toMatchObject({ status: "active", passageCount: 9 });
-    expect(last.confidence).toBeGreaterThan(0);
+    expect((await hazardsAt(created))[0]?.report.id).toBe(created.id);
     const { lat, lng } = created;
     const listed = await fetch(
       `${baseUrl}/api/reports?south=${lat - 0.01}&north=${lat + 0.01}&west=${lng - 0.01}&east=${lng + 0.01}`,
@@ -230,6 +258,103 @@ describe("passages", () => {
     const { id } = await report("reporter");
     const response = await post(`/${id}/confirmations`, answer, "driver");
     expect(response.status).toBe(400);
+  });
+});
+
+describe("confidence", () => {
+  it("is confirmed once a second person vouches for the report", async () => {
+    const created = await report("reporter");
+    expect(created.confidence).toBe("unconfirmed");
+
+    // The same person again is still one person.
+    const again = await vote(created.id, "still_there", "reporter");
+    expect(again.confidence).toBe("unconfirmed");
+
+    const second = await vote(created.id, "still_there", "neighbour");
+    expect(second.confidence).toBe("confirmed");
+  });
+
+  it.each(["passage", "cleared"])(
+    "is contested after a %s, until someone vouches again",
+    async (answer) => {
+      const { id } = await report("reporter");
+      await vote(id, "still_there", "neighbour");
+
+      const contested = await vote(id, answer, "driver");
+      expect(contested.confidence).toBe("contested");
+
+      const vouched = await vote(id, "still_there", "neighbour");
+      expect(vouched.confidence).toBe("confirmed");
+    },
+  );
+
+  it("needs a second person again when only the reporter vouches after a passage", async () => {
+    const { id } = await report("reporter");
+    await vote(id, "passage", "driver");
+
+    const vouched = await vote(id, "still_there", "reporter");
+    expect(vouched.confidence).toBe("unconfirmed");
+  });
+
+  it("stays contested when an older offline report arrives late", async () => {
+    const place = { lat: 30.1 + Math.random() * 0.3, lng: 9.2 };
+    const { id } = await report("reporter", place);
+    await vote(id, "passage", "driver");
+
+    const late = await report("offline", { ...place, ageSeconds: 600 });
+    expect(late).toMatchObject({ id, confidence: "contested" });
+  });
+
+  it("does not depend on severity", async () => {
+    const levels = await Promise.all(
+      ["caution", "dangerous", "blocked"].map(
+        async (severity) => (await report("reporter", { severity })).confidence,
+      ),
+    );
+    expect(new Set(levels)).toEqual(new Set(["unconfirmed"]));
+  });
+
+  it("is a word, with no percentage or English summary", async () => {
+    const created = await report("reporter");
+    expect(created).not.toHaveProperty("freshnessSummary");
+    expect(typeof created.confidence).toBe("string");
+  });
+});
+
+describe("route score", () => {
+  const score = async (dto: ReportDto) => {
+    const hazards = await hazardsAt(dto);
+    return hazards.find(({ report }) => report.id === dto.id)?.riskContribution;
+  };
+
+  it("weighs a report by its confidence", async () => {
+    const created = await report("reporter", { severity: "dangerous" });
+    expect(await score(created)).toBeCloseTo(2 * 0.7, 1);
+
+    await vote(created.id, "still_there", "neighbour");
+    expect(await score(created)).toBeCloseTo(2 * 1, 1);
+
+    await vote(created.id, "passage", "driver");
+    expect(await score(created)).toBeCloseTo(2 * 0.4, 1);
+  });
+
+  it("weighs a report by its severity, once", async () => {
+    const scores = [];
+    for (const severity of ["caution", "dangerous", "blocked"]) {
+      scores.push(await score(await report("reporter", { severity })));
+    }
+    expect(scores[0]).toBeCloseTo(1 * 0.7, 1);
+    expect(scores[1]).toBeCloseTo(2 * 0.7, 1);
+    expect(scores[2]).toBeCloseTo(3 * 0.7, 1);
+  });
+
+  it("counts an older report less", async () => {
+    // Halfway between fresh (2 h) and expired (8 h) for a flood.
+    const old = await report("reporter", { ageSeconds: 5 * 3_600 });
+    expect(await score(old)).toBeCloseTo(3 * 0.7 * 0.5, 1);
+
+    const recent = await report("reporter", { ageSeconds: 3_600 });
+    expect(await score(recent)).toBeCloseTo(3 * 0.7, 1);
   });
 });
 

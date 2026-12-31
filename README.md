@@ -23,7 +23,7 @@ as they get stale so nobody relies on outdated information.
 1. Someone reports a hazard: type, severity, location.
 2. It shows up on the map with a status color.
 3. Other drivers answer "still there" or "cleared".
-4. Reports automatically lose confidence over time and expire — a report
+4. Reports automatically count less over time and expire — a report
    from six hours ago is treated very differently from one confirmed five
    minutes ago.
 

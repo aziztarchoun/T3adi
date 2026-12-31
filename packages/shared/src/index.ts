@@ -31,6 +31,18 @@ export type ReportStatus = (typeof REPORT_STATUSES)[number];
 export const CONFIRMATION_VOTES = ["still_there", "cleared"] as const;
 export type ConfirmationVote = (typeof CONFIRMATION_VOTES)[number];
 
+/**
+ * How sure we are that a report is still true, whatever its severity.
+ * unconfirmed: only one person vouched for it. confirmed: at least two did.
+ * contested: someone got through, or said "cleared", since the last of them.
+ */
+export const CONFIDENCE_LEVELS = [
+  "unconfirmed",
+  "confirmed",
+  "contested",
+] as const;
+export type ConfidenceLevel = (typeof CONFIDENCE_LEVELS)[number];
+
 /** What the person who got through was driving. */
 export const PASSAGE_VEHICLES = ["car", "high_vehicle"] as const;
 export type PassageVehicle = (typeof PASSAGE_VEHICLES)[number];
@@ -89,16 +101,15 @@ export interface ReportDto {
   photoUrl?: string | null;
   status: ReportStatus;
   createdAt: string;
+  /** When someone last vouched for it, by reporting or with "still there". */
   lastConfirmedAt: string | null;
+  /** How many people vouch for it, counting the reporter. */
   confirmationCount: number;
   clearedCount: number;
   /** How many people got through, and the latest of them. */
   passageCount: number;
   lastPassage: { at: string; vehicle: PassageVehicle | null } | null;
-  /** 0-100, see docs/PROJECT_PLAN.md Phase 6 */
-  confidence: number;
-  /** Human-readable summary, e.g. "3 confirmations, last confirmed 4 minutes ago" */
-  freshnessSummary: string;
+  confidence: ConfidenceLevel;
 }
 
 export const routeRiskRequestSchema = z.object({

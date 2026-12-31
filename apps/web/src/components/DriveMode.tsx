@@ -19,7 +19,7 @@ import {
   roundDistance,
 } from "../utils/drive";
 import type { DriveSound } from "../utils/driveSound";
-import { formatKilometers, formatReportAge } from "../utils/format";
+import { formatConfidence, formatKilometers } from "../utils/format";
 import { signUrl } from "../utils/signs";
 
 const REFRESH_MS = 45_000;
@@ -60,13 +60,6 @@ const warningStyle: Record<ReportDto["severity"], string> = {
 
 const COUNTDOWN_DASHES = 10;
 const displayFont = { fontFamily: "var(--font-display)" };
-function formatAge(report: ReportDto, language: Language, copy: Translation) {
-  const age = formatReportAge(report, language);
-  if (!age) return null;
-  return (
-    report.lastConfirmedAt ? copy.driveConfirmedAgo : copy.driveReportedAgo
-  ).replace("{age}", age);
-}
 
 export default function DriveMode({
   route,
@@ -277,7 +270,8 @@ export default function DriveMode({
     !problem && !hasArrived && next && along !== null
       ? { report: next.report, distance: next.along - along }
       : null;
-  const nextAge = nextHazard && formatAge(nextHazard.report, language, copy);
+  const nextConfidence =
+    nextHazard && formatConfidence(nextHazard.report, language, copy);
   const statusText =
     problem ??
     (along === null
@@ -379,9 +373,9 @@ export default function DriveMode({
               <p className="text-[18px] font-bold leading-tight">
                 {hazardName(nextHazard.report)}
               </p>
-              {nextAge && (
+              {nextConfidence && (
                 <p className="text-[16px] leading-snug text-[#4B5B68]">
-                  {nextAge}
+                  {nextConfidence}
                 </p>
               )}
             </div>

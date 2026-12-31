@@ -25,7 +25,7 @@ const report = (id: string, lat: number, extra: Partial<ReportDto> = {}) =>
     type: "pothole",
     severity: "caution",
     status: "active",
-    confidence: 50,
+    confidence: "unconfirmed",
     ...extra,
   }) as ReportDto;
 
@@ -55,7 +55,6 @@ describe("hazards ahead", () => {
       report("near", 36.02),
       report("parallel-road", 36.03, { lng: 10.002 }),
       report("resolved", 36.04, { status: "resolved" }),
-      report("disputed", 36.04, { confidence: 0 }),
     ]);
     expect(hazards.map((hazard) => hazard.report.id)).toEqual(["near", "far"]);
     expect(hazardsAhead(hazards, 3_000).map((h) => h.report.id)).toEqual([
