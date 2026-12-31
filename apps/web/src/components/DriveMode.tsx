@@ -272,6 +272,8 @@ export default function DriveMode({
       : null;
   const nextConfidence =
     nextHazard && formatConfidence(nextHazard.report, language, copy);
+  const isNothingAhead =
+    !problem && !hasArrived && !nextHazard && along !== null;
   const statusText =
     problem ??
     (along === null
@@ -415,7 +417,14 @@ export default function DriveMode({
                 )}
               </svg>
             )}
-            <span>{statusText}</span>
+            <div className={problem ? "" : "text-center"}>
+              <p>{statusText}</p>
+              {isNothingAhead && (
+                <p className="text-[16px] font-semibold">
+                  {copy.noReportsNotClear}
+                </p>
+              )}
+            </div>
           </div>
         )}
         {notice && (
@@ -426,6 +435,10 @@ export default function DriveMode({
       </div>
 
       <div className="fixed inset-x-0 bottom-0 z-[1600] mx-auto flex max-w-[36rem] items-center gap-3 rounded-t-[22px] bg-[#F8F8F6] px-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] pt-4 shadow-[0_-4px_20px_rgb(15_40_60/18%)]">
+        {/* On the edge of the bar, where it takes no room from the trip. */}
+        <p className="pointer-events-none absolute -top-3 start-4 rounded-full border border-[#C9D1D6] bg-white px-2.5 text-[14px] font-semibold leading-[22px] text-[#4B5B68]">
+          {copy.driveBeta}
+        </p>
         <div className="min-w-0 flex-1">
           <p
             style={displayFont}

@@ -151,6 +151,11 @@ export default function RouteSheet({
             >
               {summarizeHazards(hazards, copy)}
             </h2>
+            {hazards.length === 0 && (
+              <p className="mt-0.5 text-[15px] font-semibold leading-snug text-[#0F283C]">
+                {copy.noReportsNotClear}
+              </p>
+            )}
             <p
               dir="auto"
               className="mt-[3px] truncate text-start text-[14px] leading-snug text-[#4B5B68]"
@@ -251,7 +256,13 @@ export default function RouteSheet({
             >
               <path d="M12 2 21 21l-9-4.500L3 21 12 2Z" />
             </svg>
-            {copy.driveStart}
+            {/* Stacked, so the row still fits at 320 px. */}
+            <span className="flex flex-col items-center leading-tight">
+              <span>{copy.driveStart}</span>
+              <span className="text-[12px] font-semibold">
+                {copy.driveBeta}
+              </span>
+            </span>
           </button>
           <a
             href={directionsUrl}
@@ -349,24 +360,29 @@ export default function RouteSheet({
               </div>
             )}
 
-            <p className="text-[14px] text-[#0F283C]">
-              {copy.routeRisk}
-              {colon}
-              <strong>{riskLabels[selectedRoute.riskLabel]}</strong>
-            </p>
-            {/* score help */}
-            <button
-              type="button"
-              aria-expanded={explanationOpen}
-              onClick={() => setExplanationOpen((v) => !v)}
-              className="min-h-8 self-start border-0 bg-transparent text-[13.5px] text-[#4B5B68] underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2"
-            >
-              {copy.routeScoreHelp}
-            </button>
-            {explanationOpen && (
-              <p className="text-[13px] leading-relaxed text-[#4B5B68]">
-                {copy.routeScoreHelpText}
-              </p>
+            {/* "Low risk" on an empty route would read as a clear road. */}
+            {hazards.length > 0 && (
+              <>
+                <p className="text-[14px] text-[#0F283C]">
+                  {copy.routeRisk}
+                  {colon}
+                  <strong>{riskLabels[selectedRoute.riskLabel]}</strong>
+                </p>
+                {/* score help */}
+                <button
+                  type="button"
+                  aria-expanded={explanationOpen}
+                  onClick={() => setExplanationOpen((v) => !v)}
+                  className="min-h-8 self-start border-0 bg-transparent text-[13.5px] text-[#4B5B68] underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2"
+                >
+                  {copy.routeScoreHelp}
+                </button>
+                {explanationOpen && (
+                  <p className="text-[13px] leading-relaxed text-[#4B5B68]">
+                    {copy.routeScoreHelpText}
+                  </p>
+                )}
+              </>
             )}
             <p className="text-[13px] leading-relaxed text-[#4B5B68]">
               {copy.driveHint}
