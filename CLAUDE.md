@@ -94,8 +94,8 @@ confidence = SEVERITY_WEIGHT × recencyFactor × trustFactor × 100
 ```
 
 - `recencyFactor` decays linearly from 1 → 0 between the type's `fresh` window and `expires` window (e.g. flooding: fresh 2 h, expires 8 h).
-- `trustFactor = clamp(0.6 + 0.2 × ("still there" votes − "cleared" votes), 0, 1)`
-- Severity weights: safe 0.4, caution 0.6, dangerous 0.8, blocked 1.0
+- `trustFactor = clamp(0.6 + 0.2 × ("still there" votes − "cleared" votes), 0, 1)`; each "I got through" lowers it by 0.2, but never below 0.4 by itself
+- Severity weights: caution 0.6, dangerous 0.8, blocked 1.0
 
 Near-duplicate reports (same type + within 75 m + within 30 minutes) are merged into a confirmation on the existing report rather than creating a new row.
 

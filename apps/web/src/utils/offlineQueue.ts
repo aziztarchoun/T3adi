@@ -1,6 +1,7 @@
 import {
   type CreateReportInput,
   MAX_REPORT_AGE_SECONDS,
+  REPORT_SEVERITIES,
 } from "@road-safety-map/shared";
 
 const QUEUE_KEY = "t3adi-offline-queue";
@@ -72,8 +73,12 @@ async function sendQueue(
       0,
       Math.round((Date.now() - new Date(item.queuedAt).getTime()) / 1_000),
     );
-    // Past this age the server refuses it, and nobody would see it anyway.
-    if (ageSeconds <= MAX_REPORT_AGE_SECONDS) {
+    // The server refuses a report past this age, or one saved by an older app
+    // with the "passable" severity. Drop those instead of retrying forever.
+    if (
+      ageSeconds <= MAX_REPORT_AGE_SECONDS &&
+      REPORT_SEVERITIES.includes(item.input.severity)
+    ) {
       try {
         await submitFn({ ...item.input, ageSeconds });
       } catch {

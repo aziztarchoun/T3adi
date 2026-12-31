@@ -22,7 +22,6 @@ describe("hazards on a route", () => {
     const placed = place(
       hazard("far", 36.075, "blocked"),
       hazard("near", 36.025, "caution"),
-      hazard("passable", 36.05, "safe"),
     );
     expect(placed.map(({ report }) => report.id)).toEqual(["near", "far"]);
     expect(placed[0]?.share).toBeCloseTo(0.25, 2);
@@ -36,7 +35,7 @@ describe("hazards on a route", () => {
         place(...severities.map((s, i) => hazard(String(i), 36.05, s))),
         translations.fr,
       );
-    expect(say("safe")).toBe("Aucun danger signalé sur ce trajet.");
+    expect(say()).toBe("Aucun danger signalé sur ce trajet.");
     expect(say("caution")).toBe("1 danger signalé");
     expect(say("blocked")).toBe("1 danger signalé, impassable");
     expect(say("caution", "dangerous")).toBe("2 dangers signalés");

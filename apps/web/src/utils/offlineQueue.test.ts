@@ -85,6 +85,16 @@ describe("offline report queue", () => {
     expect(hasQueuedReports()).toBe(false);
   });
 
+  it("drops a passable report saved by an older app", async () => {
+    enqueueReport({ ...sampleReport, severity: "safe" as "caution" });
+    enqueueReport(sampleReport);
+    const submitFn = vi.fn().mockResolvedValue(undefined);
+
+    expect(await flushQueue(submitFn)).toBe(1);
+    expect(submitFn).toHaveBeenCalledWith({ ...sampleReport, ageSeconds: 0 });
+    expect(hasQueuedReports()).toBe(false);
+  });
+
   it("sends each report once when two flushes overlap", async () => {
     enqueueReport(sampleReport);
     const submitFn = vi.fn().mockResolvedValue(undefined);

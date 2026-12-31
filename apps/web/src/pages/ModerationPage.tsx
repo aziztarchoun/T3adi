@@ -31,7 +31,6 @@ function FlagCard({
   const photoUrl = getPhotoFullUrl(flag.reportPhotoUrl);
 
   const severityColors: Record<string, string> = {
-    safe: "bg-emerald-100 text-emerald-800",
     caution: "bg-amber-100 text-amber-800",
     dangerous: "bg-red-100 text-red-800",
     blocked: "bg-slate-800 text-white",

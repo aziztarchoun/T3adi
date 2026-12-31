@@ -36,7 +36,6 @@ const DEFAULT_OSRM_URL = "https://router.project-osrm.org";
 const ROUTE_TIMEOUT_MS = 10_000;
 
 const severityWeight: Record<ReportDto["severity"], number> = {
-  safe: 0.2,
   caution: 1,
   dangerous: 2,
   blocked: 3,

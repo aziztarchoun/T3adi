@@ -10,13 +10,12 @@ export interface PlacedHazard {
   share: number;
 }
 
-/** Hazards of a route in driving order. "Passable" reports are not hazards. */
+/** Hazards of a route in driving order. */
 export function placeHazards(
   route: Pick<RouteOptionDto, "geometry" | "hazards">,
 ): PlacedHazard[] {
   const path = buildPath(route.geometry);
   return route.hazards
-    .filter(({ report }) => report.severity !== "safe")
     .map(({ report }) => {
       const along = locateOnPath(path, report, null)?.along ?? 0;
       return { report, along, share: path.length ? along / path.length : 0 };

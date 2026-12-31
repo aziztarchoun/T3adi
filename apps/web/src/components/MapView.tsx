@@ -2,7 +2,11 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, MapMouseEvent } from "maplibre-gl";
 import type { FeatureCollection } from "geojson";
-import type { ReportDto, RouteOptionDto } from "@road-safety-map/shared";
+import {
+  REPORT_SEVERITIES,
+  type ReportDto,
+  type RouteOptionDto,
+} from "@road-safety-map/shared";
 import type { ReportBounds } from "../api/reports";
 import type { UserLocation } from "../hooks/useUserLocation";
 
@@ -49,20 +53,16 @@ const routeColors: Record<RouteOptionDto["riskLabel"], string> = {
 };
 
 function markerColor(report: ReportDto): string {
-  if (report.status === "resolved") return "#22c55e";
   if (report.severity === "blocked") return "#111827";
   if (report.severity === "dangerous") return "#dc2626";
-  if (report.severity === "caution") return "#FBB615";
-  return "#16a34a";
+  return "#FBB615";
 }
 
 function iconName(report: ReportDto): string {
-  if (report.status === "resolved") return `safe-${report.type}`;
   return `${report.severity}-${report.type}`;
 }
 
 async function loadMarkerImages(map: maplibregl.Map): Promise<void> {
-  const severities = ["safe", "caution", "dangerous", "blocked"];
   const types = [
     "flooding",
     "pothole",
@@ -71,7 +71,7 @@ async function loadMarkerImages(map: maplibregl.Map): Promise<void> {
     "other",
   ];
   await Promise.allSettled(
-    severities.flatMap((sev) =>
+    REPORT_SEVERITIES.flatMap((sev) =>
       types.map(async (type) => {
         const name = `${sev}-${type}`;
         try {

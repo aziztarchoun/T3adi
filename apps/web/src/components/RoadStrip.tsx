@@ -1,7 +1,7 @@
 import type { PlacedHazard } from "../utils/routeHazards";
 import { signUrl } from "../utils/signs";
 
-const SEVERITY_LAYER = { safe: 0, caution: 1, dangerous: 2, blocked: 3 };
+const SEVERITY_LAYER = { caution: 0, dangerous: 1, blocked: 2 };
 
 const endpoint =
   "grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#0F283C] text-[12px] font-bold leading-none text-white";

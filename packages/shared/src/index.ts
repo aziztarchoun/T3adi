@@ -17,12 +17,7 @@ export const REPORT_TYPES = [
 ] as const;
 export type ReportType = (typeof REPORT_TYPES)[number];
 
-export const REPORT_SEVERITIES = [
-  "safe",
-  "caution",
-  "dangerous",
-  "blocked",
-] as const;
+export const REPORT_SEVERITIES = ["caution", "dangerous", "blocked"] as const;
 export type ReportSeverity = (typeof REPORT_SEVERITIES)[number];
 
 export const REPORT_STATUSES = [
@@ -35,6 +30,10 @@ export type ReportStatus = (typeof REPORT_STATUSES)[number];
 
 export const CONFIRMATION_VOTES = ["still_there", "cleared"] as const;
 export type ConfirmationVote = (typeof CONFIRMATION_VOTES)[number];
+
+/** What the person who got through was driving. */
+export const PASSAGE_VEHICLES = ["car", "high_vehicle"] as const;
+export type PassageVehicle = (typeof PASSAGE_VEHICLES)[number];
 
 export const REPORT_FLAG_REASONS = ["inaccurate", "spam", "offensive"] as const;
 export type ReportFlagReason = (typeof REPORT_FLAG_REASONS)[number];
@@ -64,10 +63,19 @@ export const createReportSchema = z.object({
 });
 export type CreateReportInput = z.infer<typeof createReportSchema>;
 
-/** Request body for POST /api/reports/:id/confirmations */
-export const castVoteSchema = z.object({
-  vote: z.enum(CONFIRMATION_VOTES),
-});
+/**
+ * Request body for POST /api/reports/:id/confirmations. A device has one
+ * current answer per report: a vote, or a passage ("I got through").
+ */
+export const castVoteSchema = z
+  .object({
+    vote: z.enum([...CONFIRMATION_VOTES, "passage"]),
+    vehicle: z.enum(PASSAGE_VEHICLES).optional(),
+  })
+  .refine(({ vote, vehicle }) => !vehicle || vote === "passage", {
+    message: "Only a passage has a vehicle",
+    path: ["vehicle"],
+  });
 export type CastVoteInput = z.infer<typeof castVoteSchema>;
 
 /** A report as returned by the API, including computed display fields. */
@@ -84,6 +92,9 @@ export interface ReportDto {
   lastConfirmedAt: string | null;
   confirmationCount: number;
   clearedCount: number;
+  /** How many people got through, and the latest of them. */
+  passageCount: number;
+  lastPassage: { at: string; vehicle: PassageVehicle | null } | null;
   /** 0-100, see docs/PROJECT_PLAN.md Phase 6 */
   confidence: number;
   /** Human-readable summary, e.g. "3 confirmations, last confirmed 4 minutes ago" */

@@ -58,7 +58,8 @@ export default defineConfig(() => {
               urlPattern: ({ url }) => url.pathname.endsWith("/api/reports"),
               handler: "NetworkFirst",
               options: {
-                cacheName: "api-cache",
+                // Renamed when the shape of a report changes.
+                cacheName: "api-cache-2",
                 expiration: { maxEntries: 50, maxAgeSeconds: 60 * 60 },
                 networkTimeoutSeconds: 5,
                 cacheableResponse: { statuses: [0, 200] },

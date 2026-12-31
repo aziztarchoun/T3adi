@@ -206,7 +206,7 @@ export default function ReportForm({
             {copy.severity}
           </h2>
           <div
-            className="grid grid-cols-2 gap-2"
+            className="grid grid-cols-3 gap-2"
             role="radiogroup"
             aria-label={copy.severity}
           >
@@ -219,7 +219,7 @@ export default function ReportForm({
                   role="radio"
                   aria-checked={selected}
                   onClick={() => setSeverity(option)}
-                  className={`${tileBase} min-h-[60px] gap-2 px-2.5 py-1.5 text-start text-[clamp(14px,4.3vw,16px)] font-bold leading-tight ${selected ? tileSelected : tileUnselected}`}
+                  className={`${tileBase} min-h-[84px] flex-col gap-1 px-1 py-2 text-center text-[clamp(14px,4.3vw,16px)] font-bold leading-tight ${selected ? tileSelected : tileUnselected}`}
                 >
                   {/* The sign other drivers will see for this report. */}
                   <img
