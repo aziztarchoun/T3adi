@@ -25,4 +25,13 @@ npm-debug.log*
 uploads/
 apps/api/uploads/
 
+# Videos and their sources are large and stay out of the code repository
+marketing/
+
+# Agent skills are third-party copies, listed in skills-lock.json
+.agent/
+.agents/
+.claude/skills/
+.claude/settings.local.json
+
 # Docker volumes are managed by Docker itself, nothing to ignore here

@@ -18,8 +18,14 @@ Follow the "Getting started" section in [`README.md`](README.md).
 
 ## Development workflow
 
-1. Fork the repo and create a branch from `main`:
-   `git checkout -b feat/short-description`
+`main` is what is live. `dev` is where finished work comes together. Nobody
+commits to either one directly.
+
+1. Fork the repo and create a branch from `dev`:
+   `git switch dev && git pull && git switch -c feat/short-description`
+
+   Start the name with `feat/`, `fix/`, `docs/` or `chore/`.
+
 2. Make your changes.
 3. Run checks locally before opening a PR:
    ```bash
@@ -30,7 +36,19 @@ Follow the "Getting started" section in [`README.md`](README.md).
    ```
 4. Commit with a clear message (we don't enforce a strict format, but
    describe _what_ and _why_, not just _what_).
-5. Open a pull request using the template — link the issue it addresses.
+5. Open a pull request **into `dev`** using the template — link the issue it
+   addresses. It is squashed into one commit, and its branch is deleted.
+
+### Releasing (maintainers)
+
+1. Open a pull request from `dev` into `main`.
+2. Check on a real phone anything that tests can't cover.
+3. Merge it with a **merge commit**, never a squash: squashing makes `main` and
+   `dev` drift apart. Merging publishes the website.
+4. Keep `dev`. It is never deleted.
+
+For an urgent fix to the live site, branch from `main`, open the pull request
+into `main`, then merge `main` back into `dev`.
 
 ## Code style
 
