@@ -273,7 +273,7 @@ export const translations = {
             ],
             [
               "عندما يحدث خلل في خادمنا",
-              "قد يحتفظ سجل الأخطاء بعنوان IP الخاص بك ومعرّفك والطلب الذي فشل، بما فيه نقطة الانطلاق والوجهة. الأخطاء الجديدة تعوّض الأقدم، دون مدة محددة.",
+              "يحتفظ سجل الأخطاء بالوقت وبالجزء المطلوب من الخدمة وبالخطأ. لا يحتفظ بعنوان IP الخاص بك ولا بمعرّفك ولا بموقعك.",
             ],
           ],
         },
@@ -638,7 +638,7 @@ export const translations = {
             ],
             [
               "Quand notre serveur a un problème",
-              "Son journal d'erreurs peut garder votre adresse IP, votre identifiant et la demande qui a échoué, y compris le départ et la destination d'un itinéraire. Les nouvelles erreurs remplacent les plus anciennes, sans durée fixe.",
+              "Son journal d'erreurs garde l'heure, la partie du service demandée et l'erreur. Il ne garde ni votre adresse IP, ni votre identifiant, ni votre position.",
             ],
           ],
         },
@@ -1002,7 +1002,7 @@ export const translations = {
             ],
             [
               "When our server has a problem",
-              "Its error log can keep your IP address, your identifier and the failed request, including the start and destination of a route. New errors replace the oldest ones, with no fixed period.",
+              "Its error log keeps the time, the part of the service that was asked for and the error. It leaves out your IP address, your identifier and your position.",
             ],
           ],
         },
