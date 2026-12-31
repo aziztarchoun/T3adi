@@ -25,7 +25,8 @@ npm run dev:api          # Express API on http://localhost:4000
 npm run dev:web          # Vite frontend on http://localhost:5173
 
 # Database
-npm run db:migrate --workspace=apps/api   # run SQL migrations against DATABASE_URL
+npm run db:migrate --workspace=apps/api   # apply new SQL migrations to DATABASE_URL
+npm run db:seed --workspace=apps/api      # add sample reports (local databases only)
 
 # Build
 npm run build            # builds shared → api → web in order
@@ -76,7 +77,7 @@ apps/web           React + Vite frontend
 - **Entry**: `src/index.ts` exports `createApp()` (used in tests) and starts the server when `NODE_ENV !== "test"`.
 - **Routes**: `src/routes/` — `reports.ts`, `routes.ts`, `moderation.ts`, `search.ts`
 - **Services**: `src/services/` — business logic lives here, routes are thin
-- **Database**: `pg` pool in `src/db/client.ts`, raw SQL throughout. Migrations are sequential `.sql` files in `src/db/migrations/` applied in filename order. PostGIS geography columns store coordinates.
+- **Database**: `pg` pool in `src/db/client.ts`, raw SQL throughout. Migrations are sequential `.sql` files in `src/db/migrations/` applied once each in filename order and recorded in `schema_migrations`. Never edit one that has been released; add a new file. PostGIS geography columns store coordinates.
 - **Auth**: No user accounts yet. Device identity comes from the `X-Device-Token` request header (a UUID the frontend generates and persists). `moderatorAuth.ts` guards moderation routes with `MODERATOR_TOKEN`.
 - **Routing**: `src/services/routes.ts` calls ORS or OSRM for route geometry, then scores reports within 150 m of the route. Routing geometry from providers is `[lng, lat]`; the API response converts it to `[lat, lng]`.
 - **Photo uploads**: Multer saves to `apps/api/uploads/`; served as static files at `/uploads/`.

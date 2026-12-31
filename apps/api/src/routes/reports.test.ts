@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import { createServer, type Server as HttpServer } from "node:http";
 import type { Server } from "node:http";
@@ -169,6 +170,19 @@ describe("reports API", () => {
 
   it("returns a list of reports", async () => {
     const baseUrl = await startServer();
+    await fetch(`${baseUrl}/api/reports`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Device-Token": randomUUID(),
+      },
+      body: JSON.stringify({
+        lat: 36.8,
+        lng: 10.18,
+        type: "flooding",
+        severity: "caution",
+      }),
+    });
 
     const response = await fetch(`${baseUrl}/api/reports`);
     const body = (await response.json()) as Array<Record<string, unknown>>;

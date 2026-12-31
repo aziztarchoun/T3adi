@@ -73,8 +73,13 @@ git clone https://github.com/aziztarchoun/T3adi.git
 cd T3adi
 npm install
 cp .env.example .env      # then fill in any values you need (see comments)
-   docker compose up -d      # starts Postgres + PostGIS on localhost:55432
+docker compose up -d      # starts Postgres + PostGIS on localhost:55432
+npm run db:migrate --workspace=apps/api   # creates the tables
+npm run db:seed --workspace=apps/api      # optional: adds two sample reports
 ```
+
+Run `db:seed` again whenever the sample reports have expired. It only works on
+a database on your own computer.
 
 Then, in separate terminals:
 
