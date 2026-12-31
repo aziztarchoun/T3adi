@@ -353,37 +353,26 @@ The clock is `last_confirmed_at` (or `created_at` if never confirmed) —
 each new confirmation resets it, which is what keeps a genuinely ongoing
 hazard "hot."
 
-### 2. Confidence score (0–100), computed on read
+### 2. Confidence, in words
 
-```
-confidence = severity_weight
-           × recency_factor(type, time_since_last_confirmed)
-           × trust_factor(net_weighted_votes)
-```
+| Level             | When                                                                             |
+| ----------------- | -------------------------------------------------------------------------------- |
+| Not confirmed yet | Only one person vouched for the report                                           |
+| Confirmed         | At least two people vouched for it, counting the reporter                        |
+| Contested         | Someone got through or said "Cleared" after the last time someone vouched for it |
 
-- `recency_factor` = 1.0 within the fresh window, linearly decays to 0 by
-  the full-expiry time.
-- `net_weighted_votes` = confirm weights minus dispute weights, where each
-  voter's weight is ~1.0 for a device, up to 2.0 for a reputable account,
-  and ~0.2 for a flagged/low-trust identity.
-- A "resolved" vote from the original reporter, or 2+ "resolved" votes
-  from anyone else, immediately sets `status = resolved`.
+Contested wins over the other two. Severity never affects the level.
 
-### 3. Displayed status
+### 3. Route score
 
-| Confidence & votes                                            | Displayed status             |
-| ------------------------------------------------------------- | ---------------------------- |
-| Resolved vote(s) received                                     | _(no marker — cleared)_      |
-| confidence ≥ 60 and severity = blocked                        | ⚫ Blocked/impassable        |
-| confidence ≥ 40 and severity = dangerous, or blocked below 60 | 🔴 Dangerous                 |
-| confidence 15–40, or decaying dangerous/blocked               | 🟡 Caution                   |
-| confidence < 15 (past expiry)                                 | _(no marker — auto-expired)_ |
+Each report near a route counts for severity × recency × confidence × distance.
+Recency is 1.0 within the fresh window and falls to 0 at full expiry. Confirmed
+counts 1.0, Not confirmed yet 0.7 and Contested 0.4.
 
 ### 4. Always show the "why"
 
-Every report detail view shows plain language, e.g. _"Reported 12 minutes
-ago · 3 confirmations · last confirmed 4 minutes ago"_ — the color is a
-summary, the text is the truth.
+The app shows the level with the age, and says in plain language what it is
+based on.
 
 ### 5. Duplicate merging
 

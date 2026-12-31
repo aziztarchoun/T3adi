@@ -25,7 +25,16 @@ export const translations = {
       "ما تستعملش الخريطة وإنت تسوق. بلّغ كي تكون واقف أو راكب.",
     reportOptionalDetails: "صورة وتفاصيل (اختياري)",
     reportRequiredHint: "اختر نوع الخطر ومستوى الخطورة أولاً.",
-    confidence: "درجة الثقة",
+    confidenceLevel: {
+      unconfirmed: "ما تأكّدش بعد",
+      confirmed: "مؤكّد",
+      contested: "مشكوك فيه",
+    },
+    confidenceReason: {
+      unconfirmed: "حتّى حدّ آخر ما أكّدو.",
+      confirmed: "{count} من الناس أكّدوه.",
+      contested: "بعد آخر تأكيد، فمّا شكون تعدّى ولا قال زال الخطر.",
+    },
     reportStatus: "الحالة",
     statusLabel: {
       active: "نشط",
@@ -56,7 +65,6 @@ export const translations = {
     routeWithOneBlocked: "، والثنية مسكّرة في بلاصة",
     routeWithBlocked: "، والثنية مسكّرة في {count} بلايص",
     routeFromStart: "على بعد {distance} من الانطلاق",
-    listSeparator: "، ",
     routeAlternatives: "الطرق البديلة",
     routeRecommended: "الطريق المقترح",
     routeAlternative: "بديل",
@@ -118,7 +126,6 @@ export const translations = {
     submit: "إرسال",
     submitting: "جارٍ الإرسال...",
     detailsType: "نوع الخطر",
-    recentReport: "تم التبليغ مؤخرًا.",
     voteLabel: {
       still_there: "ما زال موجودًا",
       cleared: "زال الخطر",
@@ -196,7 +203,6 @@ export const translations = {
     chooseTypeHint: "اختر نوع الخطر",
     chooseSeverityHint: "اختر مستوى الخطورة",
     votePrompt: "تعدّيت من هنا؟",
-    confidenceHelp: "تنقص الثقة مع الوقت إذا لم يؤكّد أحد البلاغ.",
     driveStart: "انطلق",
     driveStop: "إيقاف",
     driveMute: "كتم الصوت",
@@ -211,8 +217,6 @@ export const translations = {
     driveNothingAhead: "لا مخاطر مُبلَّغ عنها أمامك",
     driveOtherHazard: "خطر آخر",
     driveMetersUnit: "م",
-    driveConfirmedAgo: "تأكّد {age}",
-    driveReportedAgo: "أُبلغ عنه {age}",
     driveMoreHazards: "+{count} أخرى",
     driveHint:
       "«انطلق» ينبهك إلى المخاطر المُبلَّغ عنها أمامك. لا يعطي توجيهات للطريق.",
@@ -251,7 +255,17 @@ export const translations = {
       "N'utilisez pas la carte en conduisant. Signalez un danger à l'arrêt ou comme passager.",
     reportOptionalDetails: "Photo et détails (facultatif)",
     reportRequiredHint: "Choisissez d'abord le type de danger et sa gravité.",
-    confidence: "Niveau de confiance",
+    confidenceLevel: {
+      unconfirmed: "Pas encore confirmé",
+      confirmed: "Confirmé",
+      contested: "Contesté",
+    },
+    confidenceReason: {
+      unconfirmed: "Personne d'autre ne l'a confirmé.",
+      confirmed: "{count} personnes le confirment.",
+      contested:
+        "Depuis la dernière confirmation, quelqu'un est passé ou a dit que c'est dégagé.",
+    },
     reportStatus: "Statut",
     statusLabel: {
       active: "Actif",
@@ -286,7 +300,6 @@ export const translations = {
     routeWithOneBlocked: ", dont un impassable",
     routeWithBlocked: ", dont {count} impassables",
     routeFromStart: "à {distance} du départ",
-    listSeparator: ", ",
     routeAlternatives: "Itinéraires alternatifs",
     routeRecommended: "Itinéraire recommandé",
     routeAlternative: "Alternative",
@@ -348,7 +361,6 @@ export const translations = {
     submit: "Envoyer",
     submitting: "Envoi...",
     detailsType: "Type de danger",
-    recentReport: "Signalé récemment.",
     voteLabel: {
       still_there: "Toujours présent",
       cleared: "C'est dégagé",
@@ -428,8 +440,6 @@ export const translations = {
     chooseTypeHint: "Choisissez le type de danger",
     chooseSeverityHint: "Choisissez la gravité",
     votePrompt: "Vous êtes passé par là ?",
-    confidenceHelp:
-      "La confiance baisse avec le temps sans nouvelle confirmation.",
     driveStart: "Démarrer",
     driveStop: "Arrêter",
     driveMute: "Couper le son",
@@ -445,8 +455,6 @@ export const translations = {
     driveNothingAhead: "Aucun danger signalé devant vous",
     driveOtherHazard: "Autre danger",
     driveMetersUnit: "m",
-    driveConfirmedAgo: "Confirmé {age}",
-    driveReportedAgo: "Signalé {age}",
     driveMoreHazards: "+{count} autre(s)",
     driveHint:
       "« Démarrer » vous alerte des dangers signalés devant vous. L'application ne donne pas d'indications de direction.",
@@ -489,7 +497,17 @@ export const translations = {
       "Do not use the map while driving. Report a hazard only when stopped or as a passenger.",
     reportOptionalDetails: "Photo and details (optional)",
     reportRequiredHint: "Choose a hazard type and severity first.",
-    confidence: "Confidence",
+    confidenceLevel: {
+      unconfirmed: "Not confirmed yet",
+      confirmed: "Confirmed",
+      contested: "Contested",
+    },
+    confidenceReason: {
+      unconfirmed: "Nobody else has confirmed it.",
+      confirmed: "{count} people confirm it.",
+      contested:
+        "Since the last confirmation, someone got through or said it was cleared.",
+    },
     reportStatus: "Status",
     statusLabel: {
       active: "Active",
@@ -522,7 +540,6 @@ export const translations = {
     routeWithOneBlocked: ", 1 impassable",
     routeWithBlocked: ", {count} impassable",
     routeFromStart: "{distance} from the start",
-    listSeparator: ", ",
     routeAlternatives: "Alternative routes",
     routeRecommended: "Recommended route",
     routeAlternative: "Alternative",
@@ -584,7 +601,6 @@ export const translations = {
     submit: "Submit",
     submitting: "Submitting...",
     detailsType: "Hazard type",
-    recentReport: "Reported recently.",
     voteLabel: {
       still_there: "Still there",
       cleared: "Cleared",
@@ -664,7 +680,6 @@ export const translations = {
     chooseTypeHint: "Choose the hazard type",
     chooseSeverityHint: "Choose the severity",
     votePrompt: "Have you passed here?",
-    confidenceHelp: "Confidence drops over time without new confirmations.",
     driveStart: "Start",
     driveStop: "Stop",
     driveMute: "Mute",
@@ -680,8 +695,6 @@ export const translations = {
     driveNothingAhead: "No reported hazard ahead",
     driveOtherHazard: "Other hazard",
     driveMetersUnit: "m",
-    driveConfirmedAgo: "Confirmed {age}",
-    driveReportedAgo: "Reported {age}",
     driveMoreHazards: "+{count} more",
     driveHint:
       "“Start” warns you about reported hazards ahead. It does not give turn-by-turn directions.",

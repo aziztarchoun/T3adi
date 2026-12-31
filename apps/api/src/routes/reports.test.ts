@@ -6,10 +6,6 @@ import path from "node:path";
 import type { ReportDto } from "@road-safety-map/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { createApp } from "../index.js";
-import {
-  calculateConfidence,
-  getReportFreshness,
-} from "../services/reports.js";
 import { cleanSearchName } from "../services/search.js";
 
 const servers: Server[] = [];
@@ -96,80 +92,6 @@ describe("reports API", () => {
 
     expect(response.status).toBe(200);
     expect(body).toEqual({ status: "ready" });
-  });
-
-  it("decays freshness according to report type", () => {
-    const createdAt = new Date("2026-01-01T00:00:00.000Z");
-    const afterFourHours = createdAt.getTime() + 4 * 60 * 60 * 1000;
-
-    const agingFlooding = getReportFreshness(
-      "flooding",
-      createdAt,
-      createdAt,
-      afterFourHours,
-    );
-    expect(agingFlooding.expired).toBe(false);
-    expect(agingFlooding.recencyFactor).toBeCloseTo(2 / 3);
-    expect(
-      getReportFreshness(
-        "flooding",
-        createdAt,
-        createdAt,
-        createdAt.getTime() + 8 * 60 * 60 * 1000,
-      ),
-    ).toMatchObject({ expired: true, recencyFactor: 0 });
-  });
-
-  it("combines severity, recency and votes into confidence", () => {
-    const now = new Date("2026-01-01T00:00:00.000Z");
-    const freshBlocked = calculateConfidence(
-      "blocked",
-      "blocked",
-      now,
-      now,
-      1,
-      0,
-      0,
-      now.getTime(),
-    );
-    expect(freshBlocked).toBe(80);
-    // A "cleared" vote lowers trust and the score.
-    expect(
-      calculateConfidence(
-        "blocked",
-        "blocked",
-        now,
-        now,
-        1,
-        1,
-        0,
-        now.getTime(),
-      ),
-    ).toBe(60);
-    // Older reports decay.
-    expect(
-      calculateConfidence(
-        "flooding",
-        "dangerous",
-        now,
-        now,
-        2,
-        0,
-        0,
-        now.getTime() + 4 * 60 * 60 * 1000,
-      ),
-    ).toBeLessThan(
-      calculateConfidence(
-        "flooding",
-        "dangerous",
-        now,
-        now,
-        2,
-        0,
-        0,
-        now.getTime(),
-      ),
-    );
   });
 
   it("removes administrative details from search labels", () => {
@@ -356,13 +278,13 @@ describe("reports API", () => {
     expect(late.status).toBe(201);
     expect(minutesOld(late.report.createdAt)).toBe(300);
     expect(minutesOld(late.report.lastConfirmedAt)).toBe(300);
-    // Half of the way from fresh (2 h) to expired (8 h).
-    expect(late.report.confidence).toBe(32);
+    expect(late.report.confidence).toBe("unconfirmed");
 
     // Another driver who reported it at the same time, also offline.
     const same = await send("b", { type: "flooding", ageSeconds: 5 * hour });
     expect(same.report.id).toBe(late.report.id);
     expect(same.report.confirmationCount).toBe(2);
+    expect(same.report.confidence).toBe("confirmed");
     expect(minutesOld(same.report.lastConfirmedAt)).toBe(300);
 
     // A flood seen now is not the one from five hours ago.
@@ -530,7 +452,7 @@ describe("reports API", () => {
     expect(body).toEqual({ error: "Request payload is too large" });
   });
 
-  it("updates report confidence after a confirmation vote", async () => {
+  it("updates the report after someone vouches for it", async () => {
     const baseUrl = await startServer();
 
     const listResponse = await fetch(`${baseUrl}/api/reports`);
@@ -551,7 +473,6 @@ describe("reports API", () => {
     expect(response.status).toBe(200);
     expect(updated.confirmationCount).toEqual(expect.any(Number));
     expect(updated.lastConfirmedAt).toEqual(expect.any(String));
-    expect(updated.confidence).toEqual(expect.any(Number));
   });
 
   it("rejects a photo upload with no file", async () => {

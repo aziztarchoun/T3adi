@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type TouchEvent } from "react";
 import type { ReportDto, RouteOptionDto } from "@road-safety-map/shared";
 import { useIsMobile } from "../hooks/useIsMobile";
 import type { Language, Translation } from "../i18n";
-import { formatKilometers, formatReportAge } from "../utils/format";
+import { formatConfidence, formatKilometers } from "../utils/format";
 import { googleMapsDirectionsUrl } from "../utils/googleMapsDirections";
 import { placeHazards, summarizeHazards } from "../utils/routeHazards";
 import { signUrl } from "../utils/signs";
@@ -326,10 +326,8 @@ export default function RouteSheet({
                             "{distance}",
                             formatKilometers(along, language, copy),
                           ),
-                          formatReportAge(report, language),
-                        ]
-                          .filter(Boolean)
-                          .join(copy.listSeparator)}
+                          formatConfidence(report, language, copy),
+                        ].join(" · ")}
                       </span>
                     </span>
                     <svg

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this project is
 
-T3adi is an open-source community map for reporting dangerous road conditions in Tunisia (flooding, potholes, blocked roads, accidents). Reports have a confidence score that decays over time and other drivers can say if the hazard is still there or cleared. The full design rationale and DB schema live in `docs/PROJECT_PLAN.md`.
+T3adi is an open-source community map for reporting dangerous road conditions in Tunisia (flooding, potholes, blocked roads, accidents). Reports expire with time and other drivers can say if the hazard is still there or cleared. The full design rationale and DB schema live in `docs/PROJECT_PLAN.md`.
 
 Follow `docs/brand-guidelines.md` for all design and text (colors, fonts, logo, voice). Don't run `sync-brand-to-tokens.cjs` in this repo.
 
@@ -85,17 +85,15 @@ apps/web           React + Vite frontend
 - **Routing**: `src/services/routes.ts` calls ORS or OSRM for route geometry, then scores reports within 150 m of the route. Routing geometry from providers is `[lng, lat]`; the API response converts it to `[lat, lng]`.
 - **Photo uploads**: Multer saves to `apps/api/uploads/`; served as static files at `/uploads/`.
 
-### Confidence / freshness algorithm
+### Confidence and freshness
 
-`calculateConfidence()` in `services/reports.ts`:
+The API returns a level, never a percentage, and the web app writes the words. Severity doesn't affect it. In `services/reports.ts`:
 
-```
-confidence = SEVERITY_WEIGHT × recencyFactor × trustFactor × 100
-```
+- `contested`: a "cleared" vote or a passage ("I got through") came after the last time someone vouched for the report. Wins over the other two.
+- `confirmed`: at least two people vouch for it, counting the reporter.
+- `unconfirmed`: the rest.
 
-- `recencyFactor` decays linearly from 1 → 0 between the type's `fresh` window and `expires` window (e.g. flooding: fresh 2 h, expires 8 h).
-- `trustFactor = clamp(0.6 + 0.2 × ("still there" votes − "cleared" votes), 0, 1)`; each "I got through" lowers it by 0.2, but never below 0.4 by itself
-- Severity weights: caution 0.6, dangerous 0.8, blocked 1.0
+Routes are scored in `services/routes.ts` by severity × recency × level (confirmed 1.0, unconfirmed 0.7, contested 0.4) × distance. Recency goes from 1 to 0 between the type's `fresh` and `expires` windows (e.g. flooding: fresh 2 h, expires 8 h).
 
 Near-duplicate reports (same type + within 75 m + within 30 minutes) are merged into a confirmation on the existing report rather than creating a new row.
 

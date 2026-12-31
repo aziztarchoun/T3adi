@@ -133,7 +133,7 @@ export function matchHazards(
   reports: ReportDto[],
 ): RouteHazardAhead[] {
   return reports
-    .filter(({ status, confidence }) => status === "active" && confidence > 0)
+    .filter(({ status }) => status === "active")
     .flatMap((report) => {
       const passes: PathPosition[] = [];
       for (const point of pointsBetween(path, report, 0, path.length)) {

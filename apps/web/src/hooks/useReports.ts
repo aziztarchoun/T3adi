@@ -7,8 +7,8 @@ import {
 } from "../api/reports";
 
 // Renamed when the shape of a report changes, so an old copy is never shown.
-const REPORTS_CACHE_KEY = "t3adi-reports-cache-2";
-const OLD_REPORTS_CACHE_KEY = "t3adi-reports-cache";
+const REPORTS_CACHE_KEY = "t3adi-reports-cache-3";
+const OLD_REPORTS_CACHE_KEYS = ["t3adi-reports-cache", "t3adi-reports-cache-2"];
 
 export function useReports(
   bounds?: ReportBounds | null,
@@ -20,7 +20,9 @@ export function useReports(
       try {
         const reports = await fetchReports(bounds, filters);
         try {
-          localStorage.removeItem(OLD_REPORTS_CACHE_KEY);
+          for (const key of OLD_REPORTS_CACHE_KEYS) {
+            localStorage.removeItem(key);
+          }
           localStorage.setItem(REPORTS_CACHE_KEY, JSON.stringify(reports));
         } catch {
           // ignore storage errors

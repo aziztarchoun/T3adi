@@ -40,3 +40,17 @@ export function formatReportAge(
     elapsed < 60 ? "minute" : "hour",
   );
 }
+
+/** How sure we are and since when, such as "Confirmé · il y a 20 min". */
+export function formatConfidence(
+  report: Pick<ReportDto, "confidence" | "createdAt" | "lastConfirmedAt">,
+  language: Language,
+  copy: Translation,
+): string {
+  return [
+    copy.confidenceLevel[report.confidence],
+    formatReportAge(report, language),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}

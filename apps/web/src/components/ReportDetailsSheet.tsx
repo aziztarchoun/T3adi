@@ -8,6 +8,7 @@ import {
 } from "@road-safety-map/shared";
 import { castReportVote, flagReport, getPhotoFullUrl } from "../api/reports";
 import type { Language, Translation } from "../i18n";
+import { formatConfidence, formatReportAge } from "../utils/format";
 import BottomSheet from "./BottomSheet";
 
 const WEB_BASE_URL =
@@ -24,28 +25,6 @@ interface ReportDetailsSheetProps {
   onClose: () => void;
   onUpdated: (report: ReportDto) => void;
   onToast: (message: "vote-success" | "error" | "flag-success") => void;
-}
-
-function formatReportAge(
-  createdAt: string,
-  lastConfirmedAt: string | null,
-  language: Language,
-  fallback: string,
-) {
-  const timestamp = lastConfirmedAt ?? createdAt;
-  const elapsedMinutes = Math.max(
-    0,
-    Math.floor((Date.now() - new Date(timestamp).getTime()) / 60_000),
-  );
-  if (!Number.isFinite(elapsedMinutes)) return fallback;
-  const unit =
-    elapsedMinutes < 60
-      ? { value: -elapsedMinutes, unit: "minute" as const }
-      : { value: -Math.floor(elapsedMinutes / 60), unit: "hour" as const };
-  return new Intl.RelativeTimeFormat(language, { numeric: "auto" }).format(
-    unit.value,
-    unit.unit,
-  );
 }
 
 const severityColor: Record<ReportDto["severity"], string> = {
@@ -98,12 +77,6 @@ export default function ReportDetailsSheet({
   });
 
   const photoFullUrl = getPhotoFullUrl(report.photoUrl);
-  const age = formatReportAge(
-    report.createdAt,
-    report.lastConfirmedAt,
-    language,
-    copy.recentReport,
-  );
 
   return (
     <>
@@ -128,8 +101,6 @@ export default function ReportDetailsSheet({
                 <strong style={{ color: severityColor[report.severity] }}>
                   {copy.severityLabel[report.severity]}
                 </strong>
-                {" · "}
-                {age}
               </p>
             </div>
             <button
@@ -154,42 +125,32 @@ export default function ReportDetailsSheet({
           </div>
 
           {/* Confidence */}
-          <div className="flex flex-col gap-2">
-            <div className="flex items-baseline justify-between text-[15px] leading-snug">
-              <span>{copy.confidence}</span>
-              <span>
-                <strong
-                  style={{ fontFamily: "var(--font-display)" }}
-                  className="text-[22px] font-extrabold leading-none"
-                >
-                  {report.confidence}%
-                </strong>
-                {" · "}
-                {copy.statusLabel[report.status]}
-              </span>
-            </div>
-            <div className="h-2.5 overflow-hidden rounded-full bg-[#E3E7E9]">
-              <div
-                className="h-2.5 rounded-full bg-[#0F283C] transition-all"
-                style={{ width: `${report.confidence}%` }}
-              />
-            </div>
-            <p className="text-[14px] leading-relaxed text-[#4B5B68]">
-              {copy.voteLabel.still_there}: {report.confirmationCount} ·{" "}
-              {copy.voteLabel.cleared}: {report.clearedCount}.{" "}
-              {copy.confidenceHelp}
+          <div className="flex flex-col gap-1.5">
+            <p
+              style={{ fontFamily: "var(--font-display)" }}
+              className="text-[19px] font-bold leading-snug text-[#0F283C]"
+            >
+              {report.status === "active"
+                ? formatConfidence(report, language, copy)
+                : copy.statusLabel[report.status]}
             </p>
+            {report.status === "active" && (
+              <p className="text-[15px] leading-snug text-[#4B5B68]">
+                {copy.confidenceReason[report.confidence].replace(
+                  "{count}",
+                  String(report.confirmationCount),
+                )}
+              </p>
+            )}
             {report.lastPassage && (
               <p className="text-[15px] font-medium leading-snug text-[#0F283C]">
                 {copy.passageCount}: {report.passageCount} ·{" "}
                 {copy.passageLatest.replace(
                   "{age}",
                   formatReportAge(
-                    report.lastPassage.at,
-                    null,
+                    { createdAt: report.lastPassage.at, lastConfirmedAt: null },
                     language,
-                    copy.recentReport,
-                  ),
+                  ) ?? "",
                 )}
                 {report.lastPassage.vehicle &&
                   ` · ${copy.vehicleLabel[report.lastPassage.vehicle]}`}
