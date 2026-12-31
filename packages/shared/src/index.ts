@@ -138,13 +138,16 @@ export interface RouteRiskDto {
   routes: RouteOptionDto[];
 }
 
-export interface OpenFlagDto {
-  id: string;
+/** A report with open flags, or hidden by them, as moderation sees it. */
+export interface FlaggedReportDto {
   reportId: string;
-  reason: ReportFlagReason;
-  createdAt: string;
   reportType: ReportType;
   reportSeverity: ReportSeverity;
   reportStatus: ReportStatus;
-  flagCount: number;
+  /** How many different people have an open flag on it. */
+  flaggedBy: number;
+  reasons: ReportFlagReason[];
+  lastFlaggedAt: string | null;
+  /** When the flags hid it. Null when it is still on the map. */
+  autoHiddenAt: string | null;
 }

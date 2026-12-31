@@ -182,6 +182,33 @@ describe("upgrading a database with reports", () => {
       ]);
     });
   });
+
+  it("010 drops the hiding time that was stored as a clearing time", async () => {
+    await withMigrationsBefore(10, async (directory) => {
+      await runMigrations(pool, directory);
+      await addSampleReports(pool);
+      const { rows } = await pool.query<{ id: string }>(
+        "SELECT id FROM reports ORDER BY id",
+      );
+      const [hidden, cleared] = rows.map(({ id }) => id);
+      await pool.query(
+        `UPDATE reports SET resolved_at = now(),
+           status = CASE WHEN id = $1 THEN 'hidden' ELSE 'resolved' END`,
+        [hidden],
+      );
+
+      expect(await runMigrations(pool)).toContain("010_auto_hide.sql");
+
+      const after = await pool.query(
+        `SELECT id, resolved_at IS NOT NULL AS cleared, auto_hidden_at
+         FROM reports ORDER BY id`,
+      );
+      expect(after.rows).toEqual([
+        { id: hidden, cleared: false, auto_hidden_at: null },
+        { id: cleared, cleared: true, auto_hidden_at: null },
+      ]);
+    });
+  });
 });
 
 describe("sample reports", () => {

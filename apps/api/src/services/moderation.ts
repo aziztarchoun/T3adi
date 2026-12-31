@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type {
-  OpenFlagDto,
+  FlaggedReportDto,
   ReportFlagReason,
   ReportSeverity,
   ReportStatus,
@@ -8,58 +8,65 @@ import type {
 } from "@road-safety-map/shared";
 import { pool } from "../db/client.js";
 
-export async function listOpenFlags(): Promise<OpenFlagDto[]> {
+/**
+ * Reports that flags hid come first. After 90 days they are left out: no
+ * report is shown for longer, so restoring one would change nothing.
+ */
+export async function listFlaggedReports(): Promise<FlaggedReportDto[]> {
   const result = await pool.query<{
     id: string;
-    report_id: string;
-    reason: ReportFlagReason;
-    created_at: Date;
-    report_type: ReportType;
-    report_severity: ReportSeverity;
-    report_status: ReportStatus;
-    flag_count: string;
+    type: ReportType;
+    severity: ReportSeverity;
+    status: ReportStatus;
+    auto_hidden_at: Date | null;
+    flagged_by: string;
+    reasons: ReportFlagReason[];
+    last_flagged_at: Date | null;
   }>(
     `SELECT
-       f.id,
-       f.report_id,
-       f.reason,
-       f.created_at,
-       r.type AS report_type,
-       r.severity AS report_severity,
-       r.status AS report_status,
-       COUNT(all_flags.id) AS flag_count
-     FROM flags f
-     JOIN reports r ON r.id = f.report_id
-     JOIN flags all_flags ON all_flags.report_id = f.report_id
-     WHERE f.resolved = false
-     GROUP BY f.id, r.id
-     ORDER BY f.created_at DESC
+       r.id, r.type, r.severity, r.status, r.auto_hidden_at,
+       COUNT(DISTINCT f.device_id) AS flagged_by,
+       COALESCE(ARRAY_AGG(DISTINCT f.reason) FILTER (WHERE f.id IS NOT NULL),
+         '{}') AS reasons,
+       MAX(f.created_at) AS last_flagged_at
+     FROM reports r
+     LEFT JOIN flags f ON f.report_id = r.id AND NOT f.resolved
+     WHERE r.auto_hidden_at > now() - interval '90 days'
+       OR (r.status <> 'hidden' AND f.id IS NOT NULL)
+     GROUP BY r.id
+     ORDER BY r.auto_hidden_at DESC NULLS LAST, last_flagged_at DESC
      LIMIT 100`,
   );
 
   return result.rows.map((row) => ({
-    id: row.id,
-    reportId: row.report_id,
-    reason: row.reason,
-    createdAt: row.created_at.toISOString(),
-    reportType: row.report_type,
-    reportSeverity: row.report_severity,
-    reportStatus: row.report_status,
-    flagCount: Number(row.flag_count),
+    reportId: row.id,
+    reportType: row.type,
+    reportSeverity: row.severity,
+    reportStatus: row.status,
+    flaggedBy: Number(row.flagged_by),
+    reasons: row.reasons,
+    lastFlaggedAt: row.last_flagged_at?.toISOString() ?? null,
+    autoHiddenAt: row.auto_hidden_at?.toISOString() ?? null,
   }));
 }
 
 export async function setReportVisibility(
   reportId: string,
-  status: "active" | "hidden",
   action: "hide" | "unhide",
 ): Promise<{ id: string; status: string } | null> {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const updated = await client.query<{ id: string; status: string }>(
-      "UPDATE reports SET status = $2, resolved_at = CASE WHEN $2 = 'hidden' THEN now() ELSE NULL END WHERE id = $1 RETURNING id, status",
-      [reportId, status],
+      // Hiding keeps the dates, so a restored report is as old, or as cleared,
+      // as it was.
+      action === "hide"
+        ? "UPDATE reports SET status = 'hidden' WHERE id = $1 RETURNING id, status"
+        : `UPDATE reports
+           SET auto_hidden_at = NULL,
+             status = CASE WHEN resolved_at IS NULL THEN 'active' ELSE 'resolved' END
+           WHERE id = $1 RETURNING id, status`,
+      [reportId],
     );
     if (!updated.rows[0]) {
       await client.query("ROLLBACK");
@@ -92,7 +99,8 @@ export async function dismissFlags(
   try {
     await client.query("BEGIN");
     const report = await client.query<{ id: string; status: string }>(
-      "SELECT id, status FROM reports WHERE id = $1",
+      // Locked, so that a flag sent now is either closed too or counted after.
+      "SELECT id, status FROM reports WHERE id = $1 FOR UPDATE",
       [reportId],
     );
     if (!report.rows[0]) {

@@ -37,6 +37,9 @@ END`;
 // this, two fake devices could silently erase a road that is really cut.
 const CLEARED_VISIBLE_SQL = "interval '1 hour'";
 
+/** How many different people must flag a report to hide it. */
+const FLAGS_TO_HIDE = 3;
+
 export interface ReportBounds {
   south: number;
   west: number;
@@ -337,14 +340,13 @@ export async function castVote(
     );
 
     if (input.vote === "still_there") {
+      // A cleared report is current again. A hidden one stays hidden, but is
+      // no longer cleared if it is restored.
       await client.query(
-        "UPDATE reports SET last_confirmed_at = now() WHERE id = $1",
-        [reportId],
-      );
-      // A cleared report is current again. A hidden one stays hidden.
-      await client.query(
-        `UPDATE reports SET status = 'active', resolved_at = NULL
-         WHERE id = $1 AND status = 'resolved'`,
+        `UPDATE reports
+         SET last_confirmed_at = now(), resolved_at = NULL,
+           status = CASE status WHEN 'resolved' THEN 'active' ELSE status END
+         WHERE id = $1`,
         [reportId],
       );
     } else if (input.vote === "cleared") {
@@ -364,7 +366,10 @@ export async function castVote(
       }
       if (shouldResolve) {
         await client.query(
-          "UPDATE reports SET status = 'resolved', resolved_at = now() WHERE id = $1 AND status = 'active'",
+          `UPDATE reports
+           SET resolved_at = now(),
+             status = CASE status WHEN 'active' THEN 'resolved' ELSE status END
+           WHERE id = $1 AND resolved_at IS NULL`,
           [reportId],
         );
       }
@@ -394,7 +399,8 @@ export async function flagReport(
     await client.query("BEGIN");
     const deviceId = await ensureDevice(client, deviceToken);
     const reportExists = await client.query(
-      "SELECT 1 FROM reports WHERE id = $1",
+      // Locked, so that people flagging it at once count each other.
+      "SELECT 1 FROM reports WHERE id = $1 FOR UPDATE",
       [reportId],
     );
     if (!reportExists.rowCount) {
@@ -402,11 +408,24 @@ export async function flagReport(
       return false;
     }
 
+    // Once a moderator closed someone's flags on this report, new ones from
+    // them don't count: hiding it again takes three other people.
     await client.query(
       `INSERT INTO flags (id, report_id, device_id, reason)
-       VALUES ($1, $2, $3, $4)
+       SELECT $1, $2, $3, $4
+       WHERE NOT EXISTS (
+         SELECT 1 FROM flags
+         WHERE report_id = $2 AND device_id = $3 AND resolved
+       )
        ON CONFLICT (report_id, device_id, reason) DO NOTHING`,
       [randomUUID(), reportId, deviceId, reason],
+    );
+    await client.query(
+      `UPDATE reports SET status = 'hidden', auto_hidden_at = now()
+       WHERE id = $1 AND status <> 'hidden'
+         AND (SELECT COUNT(DISTINCT device_id) FROM flags
+              WHERE report_id = $1 AND NOT resolved) >= $2`,
+      [reportId, FLAGS_TO_HIDE],
     );
     await client.query("COMMIT");
     return true;

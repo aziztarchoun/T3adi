@@ -24,6 +24,7 @@ interface ReportDetailsSheetProps {
   copy: Translation;
   onClose: () => void;
   onUpdated: (report: ReportDto) => void;
+  onFlagged: () => void;
   onToast: (message: "vote-success" | "error" | "flag-success") => void;
 }
 
@@ -47,6 +48,7 @@ export default function ReportDetailsSheet({
   copy,
   onClose,
   onUpdated,
+  onFlagged,
   onToast,
 }: ReportDetailsSheetProps) {
   const [selectedVote, setSelectedVote] = useState<
@@ -71,7 +73,12 @@ export default function ReportDetailsSheet({
 
   const flagMutation = useMutation({
     mutationFn: () => flagReport(report.id, { reason: "inaccurate" }),
-    onSuccess: () => onToast("flag-success"),
+    onSuccess: () => {
+      // It may have hidden the report, which the answer doesn't say.
+      void queryClient.invalidateQueries({ queryKey: ["reports"] });
+      onFlagged();
+      onToast("flag-success");
+    },
     onError: () => onToast("error"),
   });
 

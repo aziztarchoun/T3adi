@@ -2,7 +2,7 @@ import type {
   CastVoteInput,
   CreateReportInput,
   FlagReportInput,
-  OpenFlagDto,
+  FlaggedReportDto,
   ReportDto,
 } from "@road-safety-map/shared";
 import type {
@@ -179,14 +179,16 @@ export async function flagReport(
 // Moderation API (requires moderator token)
 // ---------------------------------------------------------------------------
 
-export async function fetchOpenFlags(token: string): Promise<OpenFlagDto[]> {
+export async function fetchFlaggedReports(
+  token: string,
+): Promise<FlaggedReportDto[]> {
   const response = await fetch(`${API_BASE_URL}/api/moderation/flags`, {
     headers: { Authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout(10_000),
   });
   if (response.status === 401) throw new Error("unauthorized");
   if (!response.ok) throw new Error("Failed to load flags");
-  return response.json() as Promise<OpenFlagDto[]>;
+  return response.json() as Promise<FlaggedReportDto[]>;
 }
 
 export async function hideReport(id: string, token: string): Promise<void> {

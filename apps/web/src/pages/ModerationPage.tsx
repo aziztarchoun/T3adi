@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { OpenFlagDto } from "@road-safety-map/shared";
+import type { FlaggedReportDto } from "@road-safety-map/shared";
 import {
   dismissReportFlags,
-  fetchOpenFlags,
+  fetchFlaggedReports,
   hideReport,
   unhideReport,
 } from "../api/reports";
 import { translations, type Language } from "../i18n";
+import { formatDateTime } from "../utils/format";
 
 const TOKEN_KEY = "t3adi-moderator-token";
 
@@ -14,14 +15,16 @@ interface ModerationPageProps {
   language: Language;
 }
 
-function FlagCard({
-  flag,
+function ReportCard({
+  report,
   token,
+  language,
   copy,
   onAction,
 }: {
-  flag: OpenFlagDto;
+  report: FlaggedReportDto;
   token: string;
+  language: Language;
   copy: (typeof translations)[Language];
   onAction: () => void;
 }) {
@@ -43,74 +46,79 @@ function FlagCard({
     }
   }
 
-  const reasonLabels: Record<string, string> = {
-    inaccurate: "Inaccurate",
-    spam: "Spam",
-    offensive: "Offensive",
-  };
-
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
       {/* Header row */}
       <div className="mb-3 flex flex-wrap items-start gap-2">
         <span
-          className={`rounded-lg px-2.5 py-1 text-xs font-bold ${severityColors[flag.reportSeverity] ?? "bg-slate-100 text-slate-700"}`}
+          className={`rounded-lg px-2.5 py-1 text-xs font-bold ${severityColors[report.reportSeverity] ?? "bg-slate-100 text-slate-700"}`}
         >
-          {copy.severityLabel[
-            flag.reportSeverity as keyof typeof copy.severityLabel
-          ] ?? flag.reportSeverity}
+          {copy.severityLabel[report.reportSeverity]}
         </span>
         <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
-          {copy.type[flag.reportType as keyof typeof copy.type] ??
-            flag.reportType}
+          {copy.type[report.reportType]}
         </span>
-        <span className="rounded-lg bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700">
-          {copy.flagsCount}: {flag.flagCount}
-        </span>
-        <span className="ml-auto rounded-lg border border-dashed border-slate-300 px-2.5 py-1 text-xs text-slate-500">
-          {flag.reason in reasonLabels
-            ? reasonLabels[flag.reason]
-            : flag.reason}
-        </span>
+        {report.reasons.map((reason) => (
+          <span
+            key={reason}
+            className="rounded-lg border border-dashed border-slate-300 px-2.5 py-1 text-xs text-slate-600"
+          >
+            {copy.flagReason[reason]}
+          </span>
+        ))}
       </div>
 
-      {/* Status badge */}
-      <p className="mb-3 text-xs text-slate-400">
-        {new Date(flag.createdAt).toLocaleString()} · status:{" "}
-        <span className="font-semibold text-slate-600">
-          {flag.reportStatus}
-        </span>
-      </p>
+      <div className="mb-3 text-sm text-slate-600">
+        {report.autoHiddenAt ? (
+          <p className="font-semibold text-red-700">
+            {copy.autoHidden} · {formatDateTime(report.autoHiddenAt, language)}
+          </p>
+        ) : (
+          report.lastFlaggedAt && (
+            <p>
+              {copy.lastFlagged} ·{" "}
+              {formatDateTime(report.lastFlaggedAt, language)}
+            </p>
+          )
+        )}
+        <p>
+          {copy.flaggedBy}: {report.flaggedBy}
+        </p>
+      </div>
 
       {/* Actions */}
       <div className="flex flex-wrap gap-2">
-        {flag.reportStatus !== "hidden" ? (
+        {report.reportStatus === "hidden" ? (
           <button
             type="button"
             disabled={busy}
-            onClick={() => act(() => hideReport(flag.reportId, token))}
-            className="min-h-10 rounded-xl bg-red-600 px-3 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-60"
-          >
-            {copy.hideReport}
-          </button>
-        ) : (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => act(() => unhideReport(flag.reportId, token))}
-            className="min-h-10 rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+            onClick={() => act(() => unhideReport(report.reportId, token))}
+            className="min-h-11 rounded-xl bg-emerald-700 text-white hover:bg-emerald-800 px-3 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-slate-900 focus-visible:ring-offset-2 disabled:opacity-60"
           >
             {copy.unhideReport}
           </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => act(() => hideReport(report.reportId, token))}
+              className="min-h-11 rounded-xl bg-red-600 text-white hover:bg-red-700 px-3 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-slate-900 focus-visible:ring-offset-2 disabled:opacity-60"
+            >
+              {copy.hideReport}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                act(() => dismissReportFlags(report.reportId, token))
+              }
+              className="min-h-11 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 px-3 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-slate-900 focus-visible:ring-offset-2 disabled:opacity-60"
+            >
+              {copy.dismissFlags}
+            </button>
+          </>
         )}
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => act(() => dismissReportFlags(flag.reportId, token))}
-          className="min-h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60"
-        >
-          {copy.dismissFlags}
-        </button>
       </div>
     </div>
   );
@@ -127,7 +135,7 @@ export default function ModerationPage({ language }: ModerationPageProps) {
   });
   const [tokenInput, setTokenInput] = useState("");
   const [authError, setAuthError] = useState(false);
-  const [flags, setFlags] = useState<OpenFlagDto[]>([]);
+  const [reports, setReports] = useState<FlaggedReportDto[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const tokenRef = useRef(token);
@@ -137,8 +145,8 @@ export default function ModerationPage({ language }: ModerationPageProps) {
     setLoading(true);
     setError(false);
     try {
-      const data = await fetchOpenFlags(tok);
-      setFlags(data);
+      const data = await fetchFlaggedReports(tok);
+      setReports(data);
     } catch (err) {
       if (err instanceof Error && err.message === "unauthorized") {
         setAuthError(true);
@@ -230,7 +238,7 @@ export default function ModerationPage({ language }: ModerationPageProps) {
             type="button"
             onClick={() => void load(token)}
             disabled={loading}
-            className="min-h-9 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60"
+            className="min-h-11 min-w-11 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60"
           >
             ↻
           </button>
@@ -244,9 +252,9 @@ export default function ModerationPage({ language }: ModerationPageProps) {
               }
               setToken("");
               setTokenInput("");
-              setFlags([]);
+              setReports([]);
             }}
-            className="min-h-9 rounded-xl bg-slate-100 px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-200"
+            className="min-h-11 min-w-11 rounded-xl bg-slate-100 px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-200"
           >
             ✕
           </button>
@@ -260,20 +268,21 @@ export default function ModerationPage({ language }: ModerationPageProps) {
         {error && !loading && (
           <p className="text-center text-red-600">{copy.moderationError}</p>
         )}
-        {!loading && !error && flags.length === 0 && (
+        {!loading && !error && reports.length === 0 && (
           <p className="text-center text-slate-500">{copy.noFlags}</p>
         )}
-        {!loading && !error && flags.length > 0 && (
+        {!loading && !error && reports.length > 0 && (
           <>
             <p className="mb-4 text-sm text-slate-500">
-              {flags.length} {copy.flaggedReports}
+              {reports.length} {copy.flaggedReports}
             </p>
             <div className="flex flex-col gap-4">
-              {flags.map((flag) => (
-                <FlagCard
-                  key={flag.id}
-                  flag={flag}
+              {reports.map((report) => (
+                <ReportCard
+                  key={report.reportId}
+                  report={report}
                   token={token}
+                  language={language}
                   copy={copy}
                   onAction={() => void load(token)}
                 />
