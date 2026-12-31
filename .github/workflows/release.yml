@@ -1,0 +1,85 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  # "Run workflow" on GitHub releases any branch, such as dev for a phone test.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  images:
+    needs: checks
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Log in to the image registry
+        run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push the images
+        run: |
+          docker compose --env-file deploy/local.env -f deploy/compose.yml build api web
+          docker compose --env-file deploy/local.env -f deploy/compose.yml push api web
+        env:
+          RELEASE: ${{ github.sha }}
+          VITE_MAPTILER_KEY: ${{ vars.VITE_MAPTILER_KEY }}
+          VITE_CARTO_KEY: ${{ vars.VITE_CARTO_KEY }}
+
+  release:
+    needs: images
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      # Until the server exists, this workflow only builds the images.
+      - name: Check that a server is set up
+        id: server
+        run: |
+          if [ -n "$HOST" ]; then echo "ready=yes" >>"$GITHUB_OUTPUT"
+          else echo "::notice::DEPLOY_HOST is not set, so nothing was released"; fi
+        env:
+          HOST: ${{ vars.DEPLOY_HOST }}
+
+      - name: Checkout
+        if: steps.server.outputs.ready
+        uses: actions/checkout@v4
+
+      - name: Release on the server
+        if: steps.server.outputs.ready
+        run: |
+          install -m 700 -d ~/.ssh
+          install -m 600 /dev/null ~/.ssh/key
+          echo "$SSH_KEY" >~/.ssh/key
+          echo "$KNOWN_HOSTS" >~/.ssh/known_hosts
+          ssh -i ~/.ssh/key -o StrictHostKeyChecking=yes "deploy@$HOST" \
+            "release $GITHUB_SHA" <<<"$TOKEN"
+        env:
+          HOST: ${{ vars.DEPLOY_HOST }}
+          KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check the site from outside
+        if: steps.server.outputs.ready
+        run: bash deploy/smoke.sh "https://$DOMAIN"
+        env:
+          DOMAIN: ${{ vars.DEPLOY_DOMAIN }}

@@ -19,6 +19,8 @@ RUN npm run build --workspace=apps/api
 FROM node:20-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
+# The node user can't write to /app. Photos here are lost with the container.
+ENV UPLOADS_DIR=/tmp/uploads
 
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./package.json
@@ -30,6 +32,6 @@ COPY --from=build /app/packages/shared/dist packages/shared/dist
 
 USER node
 EXPOSE 4000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD wget --spider --quiet http://127.0.0.1:4000/api/health/ready || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=1s --retries=3 CMD wget --spider --quiet http://127.0.0.1:4000/api/health/ready || exit 1
 
 CMD ["node", "apps/api/dist/index.js"]

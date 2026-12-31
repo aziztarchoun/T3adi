@@ -1,0 +1,10 @@
+**
+!package.json
+!package-lock.json
+!tsconfig.base.json
+!apps/web
+!packages/shared
+!deploy/Caddyfile
+**/node_modules
+**/dist
+**/.env*

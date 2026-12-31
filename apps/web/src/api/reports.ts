@@ -12,8 +12,10 @@ import type {
   RouteRiskRequest,
 } from "@road-safety-map/shared";
 
-const CONFIGURED_API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
-const API_BASE_URL = import.meta.env.DEV ? "" : CONFIGURED_API_BASE_URL;
+// Empty when the API shares the website's address, as in production.
+const API_BASE_URL = import.meta.env.DEV
+  ? ""
+  : (import.meta.env.VITE_API_BASE_URL ?? "");
 const DEVICE_TOKEN_KEY = "t3adi-device-token";
 
 export interface ReportBounds {
@@ -65,15 +67,6 @@ function getDeviceToken() {
   } catch {
     return undefined;
   }
-}
-
-if (!CONFIGURED_API_BASE_URL && import.meta.env.PROD) {
-  // In production (e.g. GitHub Pages) there is no server behind this
-  // domain, so a relative /api/... path 404s. This warning exists so the
-  // failure is obvious in devtools instead of silently returning 404s.
-  console.warn(
-    "VITE_API_BASE_URL is not set — API requests will 404 on a static host. See README.md.",
-  );
 }
 
 export function getPhotoFullUrl(photoUrl?: string | null): string | null {

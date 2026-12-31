@@ -4,7 +4,9 @@ on:
   pull_request:
     branches: [main, dev]
   push:
-    branches: [main, dev]
+    branches: [dev]
+  # main is checked by the release workflow, which starts with this one.
+  workflow_call:
 
 jobs:
   build-and-test:
@@ -59,5 +61,8 @@ jobs:
       - name: Production build
         run: npm run build
 
-      - name: Build API container
-        run: docker build -t t3adi-api:ci .
+      - name: Start the production setup
+        run: npm run prod:local -- --detach --wait
+
+      - name: Check that it answers
+        run: bash deploy/smoke.sh http://localhost:8088

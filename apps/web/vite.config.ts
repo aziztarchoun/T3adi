@@ -3,13 +3,13 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(() => {
   const useHttps =
     process.env.VITE_HTTPS === "true" || process.env.HTTPS === "true";
-  const isProd = mode === "production";
 
   return {
-    base: isProd ? "/T3adi/" : "/",
+    // GitHub Pages serves the site from a sub-path.
+    base: process.env.VITE_BASE_PATH ?? "/",
     envDir: "../..",
     // maplibre-gl loads its worker from a bundled URL; pre-bundling breaks
     // that worker resolution in dev.
@@ -30,6 +30,9 @@ export default defineConfig(({ mode }) => {
           // Only Vite's hashed bundles are safe to cache by name. Icons, markers
           // and the map worker keep their names, so they need a content revision.
           dontCacheBustURLsMatching: /-[\w-]{8}\.(js|css)$/,
+          // The API shares the site's address: opening one of its links must not
+          // show the app instead.
+          navigateFallbackDenylist: [/^\/(api|uploads)\//],
           // MapLibre requests its worker with ?v=<version>.
           ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^v$/],
           runtimeCaching: [
