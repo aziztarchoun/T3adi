@@ -16,7 +16,8 @@ jobs:
       db:
         image: postgis/postgis:16-3.4
         ports:
-          - 55432:5432
+          # Below 32768, so the runner never hands it to another connection.
+          - 15432:5432
         env:
           POSTGRES_USER: roadsafety
           POSTGRES_PASSWORD: roadsafety_dev
@@ -28,7 +29,7 @@ jobs:
           --health-retries 10
 
     env:
-      DATABASE_URL: postgresql://roadsafety:roadsafety_dev@localhost:55432/roadsafety
+      DATABASE_URL: postgresql://roadsafety:roadsafety_dev@localhost:15432/roadsafety
 
     steps:
       - name: Checkout
