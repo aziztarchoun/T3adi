@@ -8,7 +8,7 @@
 		-Server
 	}
 
-	@api path /api/* /uploads/*
+	@api path /api/*
 	handle @api {
 		reverse_proxy api:4000
 	}

@@ -1,8 +1,6 @@
 import { randomUUID } from "node:crypto";
-import fs from "node:fs/promises";
 import { createServer, type Server as HttpServer } from "node:http";
 import type { Server } from "node:http";
-import path from "node:path";
 import type { ReportDto } from "@road-safety-map/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { createApp } from "../index.js";
@@ -176,7 +174,7 @@ describe("reports API", () => {
     });
   });
 
-  it("accepts a new report submission", async () => {
+  it("accepts a report from an older app without its photo and description", async () => {
     const baseUrl = await startServer();
 
     const response = await fetch(`${baseUrl}/api/reports`, {
@@ -190,7 +188,9 @@ describe("reports API", () => {
         lng: 10.18,
         type: "pothole",
         severity: "dangerous",
-        description: "Large pothole near the intersection",
+        // Too long for the old limit, to show that it is not even read.
+        description: "x".repeat(500),
+        photoUrl: "/uploads/old.png",
       }),
     });
 
@@ -202,9 +202,10 @@ describe("reports API", () => {
       lng: 10.18,
       type: "pothole",
       severity: "dangerous",
-      description: "Large pothole near the intersection",
       status: "active",
     });
+    expect(created).not.toHaveProperty("description");
+    expect(created).not.toHaveProperty("photoUrl");
   });
 
   it("merges nearby recent reports into one confirmation", async () => {
@@ -475,91 +476,18 @@ describe("reports API", () => {
     expect(updated.lastConfirmedAt).toEqual(expect.any(String));
   });
 
-  it("rejects a photo upload with no file", async () => {
-    const baseUrl = await startServer();
-
-    const response = await fetch(`${baseUrl}/api/reports/upload`, {
-      method: "POST",
-      body: new FormData(),
-    });
-
-    expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({
-      error: "No photo file provided",
-    });
-  });
-
-  it("rejects a photo upload with an unsupported content type", async () => {
+  it("no longer accepts or serves photos", async () => {
     const baseUrl = await startServer();
     const formData = new FormData();
-    formData.append(
-      "photo",
-      new Blob([new Uint8Array([1, 2, 3])], { type: "text/plain" }),
-      "notes.txt",
-    );
+    formData.append("photo", new Blob(["x"], { type: "image/png" }), "a.png");
 
-    const response = await fetch(`${baseUrl}/api/reports/upload`, {
+    const upload = await fetch(`${baseUrl}/api/reports/upload`, {
       method: "POST",
+      headers: { "X-Device-Token": randomUUID() },
       body: formData,
     });
-
-    expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({
-      error: "Only JPEG, PNG and WEBP images are supported",
-    });
-  });
-
-  it("rejects a photo larger than the size limit", async () => {
-    const baseUrl = await startServer();
-    const formData = new FormData();
-    formData.append(
-      "photo",
-      new Blob([new Uint8Array(5 * 1024 * 1024 + 1)], { type: "image/png" }),
-      "huge.png",
-    );
-
-    const response = await fetch(`${baseUrl}/api/reports/upload`, {
-      method: "POST",
-      body: formData,
-    });
-
-    expect(response.status).toBe(400);
-    const body = (await response.json()) as { error: string };
-    expect(body.error).toEqual(expect.any(String));
-  });
-
-  it("accepts a photo upload and serves it back", async () => {
-    const baseUrl = await startServer();
-    const formData = new FormData();
-    formData.append(
-      "photo",
-      new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], {
-        type: "image/png",
-      }),
-      "hazard.png",
-    );
-
-    const response = await fetch(`${baseUrl}/api/reports/upload`, {
-      method: "POST",
-      body: formData,
-    });
-    const body = (await response.json()) as { photoUrl: string };
-
-    expect(response.status).toBe(201);
-    expect(body.photoUrl).toMatch(
-      /^\/uploads\/\d+-[0-9a-f]{16}\.(jpg|jpeg|png|webp)$/,
-    );
-
-    const served = await fetch(`${baseUrl}${body.photoUrl}`);
-    expect(served.status).toBe(200);
-    expect(served.headers.get("content-type")).toMatch(/^image\//);
-
-    const uploadedPath = path.join(
-      process.cwd(),
-      "uploads",
-      path.basename(body.photoUrl),
-    );
-    await fs.unlink(uploadedPath).catch(() => undefined);
+    expect(upload.status).toBe(404);
+    expect((await fetch(`${baseUrl}/uploads/a.png`)).status).toBe(404);
   });
 
   it("scores a confirmed report sitting on the route as a hazard", async () => {

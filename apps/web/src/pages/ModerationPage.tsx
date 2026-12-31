@@ -6,7 +6,6 @@ import {
   hideReport,
   unhideReport,
 } from "../api/reports";
-import { getPhotoFullUrl } from "../api/reports";
 import { translations, type Language } from "../i18n";
 
 const TOKEN_KEY = "t3adi-moderator-token";
@@ -27,8 +26,6 @@ function FlagCard({
   onAction: () => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const [enlargedPhoto, setEnlargedPhoto] = useState(false);
-  const photoUrl = getPhotoFullUrl(flag.reportPhotoUrl);
 
   const severityColors: Record<string, string> = {
     caution: "bg-amber-100 text-amber-800",
@@ -77,37 +74,6 @@ function FlagCard({
         </span>
       </div>
 
-      {/* Description */}
-      {flag.reportDescription && (
-        <p className="mb-3 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-sm text-slate-700">
-          {flag.reportDescription}
-        </p>
-      )}
-
-      {/* Photo thumbnail */}
-      {photoUrl && (
-        <div className="mb-3">
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => setEnlargedPhoto(true)}
-            onKeyDown={(e) => e.key === "Enter" && setEnlargedPhoto(true)}
-            className="group relative cursor-pointer overflow-hidden rounded-xl border border-slate-200 bg-slate-100"
-          >
-            <img
-              src={photoUrl}
-              alt={copy.photoProof}
-              className="h-36 w-full object-cover transition group-hover:scale-105"
-            />
-            <div className="absolute inset-0 flex items-center justify-center bg-black/25 opacity-0 transition group-hover:opacity-100">
-              <span className="rounded-lg bg-black/70 px-3 py-1.5 text-xs font-semibold text-white">
-                🔍 {copy.clickToEnlarge}
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Status badge */}
       <p className="mb-3 text-xs text-slate-400">
         {new Date(flag.createdAt).toLocaleString()} · status:{" "}
@@ -146,21 +112,6 @@ function FlagCard({
           {copy.dismissFlags}
         </button>
       </div>
-
-      {/* Enlarged photo lightbox */}
-      {enlargedPhoto && photoUrl && (
-        <div
-          role="presentation"
-          className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/85 p-4"
-          onClick={() => setEnlargedPhoto(false)}
-        >
-          <img
-            src={photoUrl}
-            alt={copy.photoProof}
-            className="max-h-[90vh] max-w-full rounded-2xl object-contain shadow-2xl"
-          />
-        </div>
-      )}
     </div>
   );
 }

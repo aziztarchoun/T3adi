@@ -7,7 +7,6 @@ import {
   REPORT_SEVERITIES,
   REPORT_TYPES,
 } from "@road-safety-map/shared";
-import { photoUpload } from "../middleware/upload.js";
 import { writeRateLimit } from "../middleware/writeRateLimit.js";
 import {
   castVote,
@@ -73,20 +72,6 @@ router.get("/", async (req, res, next) => {
   } catch (error) {
     return next(error);
   }
-});
-
-router.post("/upload", writeRateLimit, (req, res) => {
-  photoUpload.single("photo")(req, res, (err) => {
-    if (err) {
-      return res.status(400).json({ error: err.message });
-    }
-    if (!req.file) {
-      return res.status(400).json({ error: "No photo file provided" });
-    }
-    return res.status(201).json({
-      photoUrl: `/uploads/${req.file.filename}`,
-    });
-  });
 });
 
 router.post("/", writeRateLimit, requireDevice, async (req, res, next) => {
