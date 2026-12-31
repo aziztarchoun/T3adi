@@ -41,6 +41,13 @@ export function formatReportAge(
   );
 }
 
+export function formatDateTime(date: string, language: Language) {
+  return new Intl.DateTimeFormat(numberLocale[language], {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(date));
+}
+
 /** How sure we are and since when, such as "Confirmé · il y a 20 min". */
 export function formatConfidence(
   report: Pick<ReportDto, "confidence" | "createdAt" | "lastConfirmedAt">,

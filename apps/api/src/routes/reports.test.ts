@@ -39,6 +39,25 @@ async function startServer() {
   return `http://127.0.0.1:${address.port}`;
 }
 
+/** A report of its own, so that other test files' reports are left alone. */
+async function createOwnReport(baseUrl: string) {
+  const response = await fetch(`${baseUrl}/api/reports`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Device-Token": randomUUID(),
+    },
+    body: JSON.stringify({
+      lat: 34 + Math.random(),
+      lng: 9 + Math.random(),
+      type: "other",
+      severity: "caution",
+    }),
+  });
+  expect(response.status).toBe(201);
+  return (await response.json()) as ReportDto;
+}
+
 async function startRoutingStub(statusCode: number, body: unknown) {
   const stub: HttpServer = createServer((_req, res) => {
     res.statusCode = statusCode;
@@ -353,26 +372,22 @@ describe("reports API", () => {
 
   it("accepts a report flag once per device and reason", async () => {
     const baseUrl = await startServer();
-    const listResponse = await fetch(`${baseUrl}/api/reports`);
-    const reports = (await listResponse.json()) as Array<{ id: string }>;
+    const { id } = await createOwnReport(baseUrl);
     const headers = {
       "Content-Type": "application/json",
       "X-Device-Token": "flag-test-device",
     };
 
-    const first = await fetch(`${baseUrl}/api/reports/${reports[0].id}/flags`, {
+    const first = await fetch(`${baseUrl}/api/reports/${id}/flags`, {
       method: "POST",
       headers,
       body: JSON.stringify({ reason: "inaccurate" }),
     });
-    const second = await fetch(
-      `${baseUrl}/api/reports/${reports[0].id}/flags`,
-      {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ reason: "inaccurate" }),
-      },
-    );
+    const second = await fetch(`${baseUrl}/api/reports/${id}/flags`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ reason: "inaccurate" }),
+    });
 
     expect(first.status).toBe(202);
     expect(second.status).toBe(202);
@@ -393,17 +408,16 @@ describe("reports API", () => {
       expect(authorized.status).toBe(200);
       expect(Array.isArray(await authorized.json())).toBe(true);
 
-      const reportsResponse = await fetch(`${baseUrl}/api/reports`);
-      const reports = (await reportsResponse.json()) as Array<{ id: string }>;
+      const { id } = await createOwnReport(baseUrl);
       const moderationHeaders = {
         Authorization: "Bearer moderator-test-token",
       };
       const hidden = await fetch(
-        `${baseUrl}/api/moderation/reports/${reports[0].id}/hide`,
+        `${baseUrl}/api/moderation/reports/${id}/hide`,
         { method: "POST", headers: moderationHeaders },
       );
       const unhidden = await fetch(
-        `${baseUrl}/api/moderation/reports/${reports[0].id}/unhide`,
+        `${baseUrl}/api/moderation/reports/${id}/unhide`,
         { method: "POST", headers: moderationHeaders },
       );
 

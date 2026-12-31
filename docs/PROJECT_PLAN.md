@@ -323,8 +323,11 @@ erDiagram
 
 - `reports.location`: PostGIS `geography(Point, 4326)` with a GiST spatial
   index — enables fast "nearby" queries at any realistic scale.
-- `reports.status`: `active | resolved | expired | hidden`. `hidden` is a
-  moderator removal (kept for audit, never shown publicly). `expired` is
+- `reports.status`: `active | resolved | expired | hidden`. `hidden` means
+  taken off the map by flags from three different devices (`auto_hidden_at` is
+  then set) or by a moderator (kept for audit, never shown publicly).
+  `resolved_at` is when it was cleared; hiding keeps it, so restoring brings
+  the report back as it was. `expired` is
   set by the freshness algorithm automatically — reports are never
   deleted outright, which preserves history for later analytics.
 - `confirmations.vote`: `confirm | dispute | resolved`, unique per
@@ -384,21 +387,21 @@ active report is treated as a confirmation of the existing report
 
 ## Phase 7 — API Design
 
-| Method & Path                             | Auth           | Purpose                                    |
-| ----------------------------------------- | -------------- | ------------------------------------------ |
-| `POST /api/reports`                       | device         | Create a report                            |
-| `GET /api/reports`                        | none           | List reports near a location, with filters |
-| `GET /api/reports/:id`                    | none           | Full detail incl. confirmation history     |
-| `POST /api/reports/:id/confirmations`     | device or user | Cast/update a vote                         |
-| `POST /api/reports/:id/flags`             | device or user | Flag a report                              |
-| `GET /api/auth/google`                    | none           | Start Google OAuth                         |
-| `GET /api/auth/google/callback`           | none           | OAuth callback, sets session               |
-| `GET /api/auth/me`                        | user           | Current user info                          |
-| `POST /api/auth/logout`                   | user           | Clear session                              |
-| `GET /api/moderation/flags`               | moderator      | List open flags                            |
-| `POST /api/moderation/reports/:id/hide`   | moderator      | Hide a report                              |
-| `POST /api/moderation/reports/:id/unhide` | moderator      | Unhide a report                            |
-| `POST /api/moderation/users/:id/ban`      | moderator      | Ban a user/device                          |
+| Method & Path                             | Auth           | Purpose                                     |
+| ----------------------------------------- | -------------- | ------------------------------------------- |
+| `POST /api/reports`                       | device         | Create a report                             |
+| `GET /api/reports`                        | none           | List reports near a location, with filters  |
+| `GET /api/reports/:id`                    | none           | Full detail incl. confirmation history      |
+| `POST /api/reports/:id/confirmations`     | device or user | Cast/update a vote                          |
+| `POST /api/reports/:id/flags`             | device or user | Flag a report                               |
+| `GET /api/auth/google`                    | none           | Start Google OAuth                          |
+| `GET /api/auth/google/callback`           | none           | OAuth callback, sets session                |
+| `GET /api/auth/me`                        | user           | Current user info                           |
+| `POST /api/auth/logout`                   | user           | Clear session                               |
+| `GET /api/moderation/flags`               | moderator      | Reports with open flags or hidden by them   |
+| `POST /api/moderation/reports/:id/hide`   | moderator      | Hide a report                               |
+| `POST /api/moderation/reports/:id/unhide` | moderator      | Restore a hidden report and close its flags |
+| `POST /api/moderation/users/:id/ban`      | moderator      | Ban a user/device                           |
 
 Photo upload endpoints are deferred (see Phase 1/2).
 

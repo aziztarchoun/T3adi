@@ -829,6 +829,15 @@ export default function MapPage() {
                 void planRoute(place, routeStart);
               }
             }}
+            onFlagged={() => {
+              setSelectedReport(null);
+              const isOnTrip = routeState?.routes.some((route) =>
+                route.hazards.some(
+                  ({ report }) => report.id === selectedReport.id,
+                ),
+              );
+              if (isOnTrip && place) void planRoute(place, routeStart);
+            }}
             onToast={setActionMessage}
           />
         )}

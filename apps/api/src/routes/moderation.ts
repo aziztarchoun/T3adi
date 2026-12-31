@@ -2,7 +2,7 @@ import { Router } from "express";
 import { requireModerator } from "../middleware/moderatorAuth.js";
 import {
   dismissFlags,
-  listOpenFlags,
+  listFlaggedReports,
   setReportVisibility,
 } from "../services/moderation.js";
 
@@ -11,7 +11,7 @@ router.use(requireModerator);
 
 router.get("/flags", async (_req, res, next) => {
   try {
-    return res.json(await listOpenFlags());
+    return res.json(await listFlaggedReports());
   } catch (error) {
     return next(error);
   }
@@ -19,7 +19,7 @@ router.get("/flags", async (_req, res, next) => {
 
 router.post("/reports/:id/hide", async (req, res, next) => {
   try {
-    const report = await setReportVisibility(req.params.id, "hidden", "hide");
+    const report = await setReportVisibility(req.params.id, "hide");
     if (!report) return res.status(404).json({ error: "Report not found" });
     return res.json(report);
   } catch (error) {
@@ -29,7 +29,7 @@ router.post("/reports/:id/hide", async (req, res, next) => {
 
 router.post("/reports/:id/unhide", async (req, res, next) => {
   try {
-    const report = await setReportVisibility(req.params.id, "active", "unhide");
+    const report = await setReportVisibility(req.params.id, "unhide");
     if (!report) return res.status(404).json({ error: "Report not found" });
     return res.json(report);
   } catch (error) {
