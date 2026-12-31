@@ -40,6 +40,13 @@ const CLEARED_VISIBLE_SQL = "interval '1 hour'";
 /** How many different people must flag a report to hide it. */
 const FLAGS_TO_HIDE = 3;
 
+/** The device can't send anything for now. It can still read. */
+export class DeviceBlockedError extends Error {
+  constructor(readonly until: Date) {
+    super("Device blocked");
+  }
+}
+
 export interface ReportBounds {
   south: number;
   west: number;
@@ -143,6 +150,32 @@ async function ensureDevice(client: PoolClient, token: string) {
   return result.rows[0].id;
 }
 
+/**
+ * The device that is writing. Throws when it is blocked: three of its reports
+ * were hidden by flags within 30 days, and the last of them less than 30 days
+ * ago. Nothing is stored about it, so restoring a report lifts the block, and
+ * hidings from before a block never count towards the next one.
+ */
+async function writingDevice(client: PoolClient, token: string) {
+  const deviceId = await ensureDevice(client, token);
+  const block = await client.query<{ until: Date }>(
+    `SELECT auto_hidden_at + interval '30 days' AS until
+     FROM (
+       SELECT auto_hidden_at,
+         LAG(auto_hidden_at, 2) OVER (ORDER BY auto_hidden_at) AS two_before
+       FROM reports
+       WHERE reporter_device_id = $1 AND auto_hidden_at IS NOT NULL
+     ) hidden
+     WHERE auto_hidden_at > now() - interval '30 days'
+       AND two_before > auto_hidden_at - interval '30 days'
+     ORDER BY auto_hidden_at DESC
+     LIMIT 1`,
+    [deviceId],
+  );
+  if (block.rows[0]) throw new DeviceBlockedError(block.rows[0].until);
+  return deviceId;
+}
+
 const reportSelect = `
   SELECT
     r.id,
@@ -215,7 +248,7 @@ export async function createReport(
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const deviceId = await ensureDevice(client, deviceToken);
+    const deviceId = await writingDevice(client, deviceToken);
     // Reports saved offline arrive late: they count from when they were made.
     const ageSeconds = input.ageSeconds ?? 0;
     // One that was just cleared comes back, however old it is. A late report
@@ -319,7 +352,7 @@ export async function castVote(
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const deviceId = await ensureDevice(client, deviceToken);
+    const deviceId = await writingDevice(client, deviceToken);
     const reportRow = await client.query<{ reporter_device_id: string }>(
       // Locked, so that two people clearing it at once count each other.
       "SELECT reporter_device_id FROM reports WHERE id = $1 FOR UPDATE",
@@ -397,7 +430,7 @@ export async function flagReport(
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const deviceId = await ensureDevice(client, deviceToken);
+    const deviceId = await writingDevice(client, deviceToken);
     const reportExists = await client.query(
       // Locked, so that people flagging it at once count each other.
       "SELECT 1 FROM reports WHERE id = $1 FOR UPDATE",

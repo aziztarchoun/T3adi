@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import type { CreateReportInput } from "@road-safety-map/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { DeviceBlockedError } from "../api/reports";
 import {
   clearQueue,
   enqueueReport,
@@ -28,7 +29,7 @@ describe("offline report queue", () => {
     expect(hasQueuedReports()).toBe(true);
 
     const submitFn = vi.fn().mockResolvedValue(undefined);
-    const sent = await flushQueue(submitFn);
+    const { sent } = await flushQueue(submitFn);
 
     expect(sent).toBe(1);
     expect(submitFn).toHaveBeenCalledTimes(1);
@@ -40,7 +41,7 @@ describe("offline report queue", () => {
     enqueueReport(sampleReport);
 
     const submitFn = vi.fn().mockRejectedValue(new Error("still offline"));
-    const sent = await flushQueue(submitFn);
+    const { sent } = await flushQueue(submitFn);
 
     expect(sent).toBe(0);
     expect(submitFn).toHaveBeenCalledTimes(1);
@@ -54,7 +55,9 @@ describe("offline report queue", () => {
 
     const stop = registerOnlineFlush(onFlush, submitFn);
 
-    await vi.waitFor(() => expect(onFlush).toHaveBeenCalledWith(1));
+    await vi.waitFor(() =>
+      expect(onFlush).toHaveBeenCalledWith({ sent: 1, blocked: null }),
+    );
     expect(hasQueuedReports()).toBe(false);
     stop();
   });
@@ -79,7 +82,7 @@ describe("offline report queue", () => {
     vi.setSystemTime(Date.now() + 91 * 24 * 60 * 60 * 1_000);
     const submitFn = vi.fn();
 
-    expect(await flushQueue(submitFn)).toBe(0);
+    expect(await flushQueue(submitFn)).toMatchObject({ sent: 0 });
     expect(submitFn).not.toHaveBeenCalled();
     expect(hasQueuedReports()).toBe(false);
   });
@@ -88,7 +91,9 @@ describe("offline report queue", () => {
     const saved = { ...sampleReport, description: "Deep", photoUrl: null };
     enqueueReport(saved);
 
-    expect(await flushQueue(vi.fn().mockResolvedValue(undefined))).toBe(1);
+    expect(
+      await flushQueue(vi.fn().mockResolvedValue(undefined)),
+    ).toMatchObject({ sent: 1 });
     expect(hasQueuedReports()).toBe(false);
   });
 
@@ -97,9 +102,45 @@ describe("offline report queue", () => {
     enqueueReport(sampleReport);
     const submitFn = vi.fn().mockResolvedValue(undefined);
 
-    expect(await flushQueue(submitFn)).toBe(1);
+    expect(await flushQueue(submitFn)).toMatchObject({ sent: 1 });
     expect(submitFn).toHaveBeenCalledWith({ ...sampleReport, ageSeconds: 0 });
     expect(hasQueuedReports()).toBe(false);
+  });
+
+  it("drops reports refused because the device is blocked, and says so", async () => {
+    enqueueReport(sampleReport);
+    enqueueReport(sampleReport);
+    const refusal = new DeviceBlockedError("2027-01-30T10:00:00.000Z");
+    const submitFn = vi.fn().mockRejectedValue(refusal);
+    const onFlush = vi.fn();
+
+    const stop = registerOnlineFlush(onFlush, submitFn);
+
+    await vi.waitFor(() =>
+      expect(onFlush).toHaveBeenCalledWith({ sent: 0, blocked: refusal }),
+    );
+    expect(submitFn).toHaveBeenCalledTimes(2);
+    expect(hasQueuedReports()).toBe(false);
+    stop();
+  });
+
+  it("keeps a report that failed for another reason than the block", async () => {
+    enqueueReport(sampleReport);
+    enqueueReport({ ...sampleReport, type: "flooding" });
+    const refusal = new DeviceBlockedError("2027-01-30T10:00:00.000Z");
+    const submitFn = vi
+      .fn()
+      .mockRejectedValueOnce(refusal)
+      .mockRejectedValueOnce(new Error("Too many write requests"))
+      .mockResolvedValue(undefined);
+
+    expect(await flushQueue(submitFn)).toEqual({ sent: 0, blocked: refusal });
+    expect(hasQueuedReports()).toBe(true);
+
+    expect(await flushQueue(submitFn)).toEqual({ sent: 1, blocked: null });
+    expect(submitFn).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: "flooding" }),
+    );
   });
 
   it("sends each report once when two flushes overlap", async () => {
@@ -117,7 +158,7 @@ describe("offline report queue", () => {
       enqueueReport(sampleReport);
     });
 
-    expect(await flushQueue(submitFn)).toBe(1);
+    expect(await flushQueue(submitFn)).toMatchObject({ sent: 1 });
     expect(hasQueuedReports()).toBe(true);
   });
 
@@ -132,7 +173,7 @@ describe("offline report queue", () => {
     window.dispatchEvent(new Event("online"));
 
     await vi.waitFor(() => {
-      expect(onFlush).toHaveBeenCalledWith(1);
+      expect(onFlush).toHaveBeenCalledWith({ sent: 1, blocked: null });
     });
     expect(submitFn).toHaveBeenCalledTimes(1);
     expect(hasQueuedReports()).toBe(false);

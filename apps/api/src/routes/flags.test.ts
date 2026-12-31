@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type {
@@ -5,7 +6,15 @@ import type {
   ReportDto,
   RouteRiskDto,
 } from "@road-safety-map/shared";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { pool } from "../db/client.js";
 import { createApp } from "../index.js";
 
@@ -28,10 +37,19 @@ afterAll(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
+// New people in every test: three hidden reports would block "reporter".
+let test: string;
+beforeEach(() => {
+  test = randomUUID();
+});
+
 function post(path: string, body: unknown, device: string) {
   return fetch(`${baseUrl}/api/reports${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Device-Token": device },
+    headers: {
+      "Content-Type": "application/json",
+      "X-Device-Token": `${device}-${test}`,
+    },
     body: JSON.stringify(body),
   });
 }
@@ -170,7 +188,7 @@ describe("flags", () => {
 
   it("count each other when three people send them at once", async () => {
     for (let round = 0; round < 5; round += 1) {
-      const created = await report("reporter");
+      const created = await report(`reporter-${round}`);
       await Promise.all(
         [1, 2, 3].map((number) => flag(created.id, `person-${number}`)),
       );

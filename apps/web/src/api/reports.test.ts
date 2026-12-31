@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   calculateRouteRisk,
+  castReportVote,
+  createReport,
+  DeviceBlockedError,
+  flagReport,
   NoRouteError,
   ServiceUnavailableError,
 } from "./reports";
@@ -15,6 +19,34 @@ const trip = {
 function answerWith(status: number) {
   vi.stubGlobal("fetch", () => Promise.resolve(new Response("{}", { status })));
 }
+
+describe("a blocked device", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const writes = [
+    () =>
+      createReport({ lat: 36, lng: 10, type: "other", severity: "caution" }),
+    () => castReportVote("id", { vote: "cleared" }),
+    () => flagReport("id", { reason: "spam" }),
+  ];
+
+  it("is told apart from other refusals, for every write", async () => {
+    const until = "2027-01-30T10:00:00.000Z";
+    for (const write of writes) {
+      vi.stubGlobal("fetch", () =>
+        Promise.resolve(
+          Response.json({ code: "device_blocked", until }, { status: 403 }),
+        ),
+      );
+      await expect(write()).rejects.toMatchObject({ until });
+      await expect(write()).rejects.toBeInstanceOf(DeviceBlockedError);
+
+      // Such as one from a proxy.
+      answerWith(403);
+      await expect(write()).rejects.not.toBeInstanceOf(DeviceBlockedError);
+    }
+  });
+});
 
 describe("route errors", () => {
   afterEach(() => vi.unstubAllGlobals());

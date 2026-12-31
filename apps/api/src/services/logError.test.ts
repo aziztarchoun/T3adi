@@ -26,11 +26,11 @@ it("leaves out the row that the database refused", async () => {
   const token = `token-${randomUUID()}`;
   const output = await logged(() =>
     pool.query(
-      "INSERT INTO devices (id, device_token, is_banned) VALUES ($1, $2, NULL)",
+      "INSERT INTO devices (id, device_token, reputation_score) VALUES ($1, $2, NULL)",
       [randomUUID(), token],
     ),
   );
-  expect(output).toContain("is_banned");
+  expect(output).toContain("reputation_score");
   expect(output).not.toContain(token);
 });
 

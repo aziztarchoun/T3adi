@@ -1,6 +1,6 @@
 # The map runs without a moderator
 
-T3adi is run by one person with few hours, so nothing at launch may depend on someone watching it. Flags from three different devices hide a report, and a device with three reports hidden this way cannot post for 30 days. Anything we cannot police automatically is left out: photos and free-text descriptions are off.
+T3adi is run by one person with few hours, so nothing at launch may depend on someone watching it. Flags from three different devices hide a report, and a device with three reports hidden this way within 30 days cannot post for 30 days after the third. Anything we cannot police automatically is left out: photos and free-text descriptions are off.
 
 ## Considered Options
 

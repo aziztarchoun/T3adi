@@ -5,6 +5,7 @@ import type {
   FlaggedReportDto,
   ReportDto,
 } from "@road-safety-map/shared";
+import { DEVICE_BLOCKED } from "@road-safety-map/shared";
 import type {
   ReportSeverity,
   ReportType,
@@ -35,6 +36,20 @@ export class NoRouteError extends Error {}
 
 /** The server answered but failed: nothing the user can fix. */
 export class ServiceUnavailableError extends Error {}
+
+/** This device can't send reports, answers or flags until a given date. */
+export class DeviceBlockedError extends Error {
+  constructor(readonly until: string) {
+    super("Device blocked");
+  }
+}
+
+async function writeError(response: Response, fallback: string) {
+  const body = await response.json().catch(() => null);
+  return body?.code === DEVICE_BLOCKED
+    ? new DeviceBlockedError(body.until)
+    : new Error(body?.error ?? fallback);
+}
 
 export async function calculateRouteRisk(
   input: RouteRiskRequest,
@@ -122,8 +137,7 @@ export async function createReport(
   });
 
   if (!response.ok) {
-    const errorBody = await response.json().catch(() => null);
-    throw new Error(errorBody?.error ?? "Failed to create report");
+    throw await writeError(response, "Failed to create report");
   }
 
   return response.json() as Promise<ReportDto>;
@@ -146,8 +160,7 @@ export async function castReportVote(
   );
 
   if (!response.ok) {
-    const errorBody = await response.json().catch(() => null);
-    throw new Error(errorBody?.error ?? "Failed to submit vote");
+    throw await writeError(response, "Failed to submit vote");
   }
 
   return response.json() as Promise<ReportDto>;
@@ -170,8 +183,7 @@ export async function flagReport(
   );
 
   if (!response.ok) {
-    const errorBody = await response.json().catch(() => null);
-    throw new Error(errorBody?.error ?? "Failed to flag report");
+    throw await writeError(response, "Failed to flag report");
   }
 }
 

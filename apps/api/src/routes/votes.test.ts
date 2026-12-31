@@ -6,6 +6,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { pool } from "../db/client.js";
 import { createApp } from "../index.js";
 
+// Earlier runs may have got devices blocked in the same database.
+const RUN = Date.now();
+
 let server: Server;
 let baseUrl: string;
 
@@ -27,7 +30,9 @@ function post(path: string, body: unknown, device?: string) {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      ...(device === undefined ? {} : { "X-Device-Token": device }),
+      ...(device === undefined
+        ? {}
+        : { "X-Device-Token": device && `${device}-${RUN}` }),
     },
     body: JSON.stringify(body),
   });
