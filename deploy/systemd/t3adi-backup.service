@@ -1,0 +1,10 @@
+[Unit]
+Description=Save the T3adi database outside the server
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+ExecStart=/usr/bin/bash /opt/t3adi/deploy/backup.sh
+TimeoutStartSec=30min

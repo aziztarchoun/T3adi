@@ -48,7 +48,7 @@ You need a server with Debian or Ubuntu, and a domain whose DNS points to it.
 Ports 80 and 443 must be open.
 
 1. Install [Docker Engine](https://docs.docker.com/engine/install/) with the
-   Compose plugin, and Git.
+   Compose plugin, and Git. Then [protect the server](#protect-the-server).
 2. Create the user that releases will use. Being in the `docker` group gives it
    full control of the server, so its key may only start releases (step 5).
 
@@ -95,9 +95,132 @@ Ports 80 and 443 must be open.
    computer.
 
 7. Start the Release workflow.
+8. Turn on [backups](#backups) and the [downtime alert](#downtime-alert).
 
 The server must have the commit's `deploy` folder before its first release, so
 clone the repository after this setup is on the default branch.
+
+## Protect the server
+
+Allow only SSH and the website from outside:
+
+```bash
+sudo apt install ufw unattended-upgrades
+sudo ufw allow OpenSSH
+sudo ufw allow 80/tcp
+sudo ufw allow 443
+sudo ufw enable
+```
+
+Docker opens the ports of its containers itself, without asking this firewall.
+Only the `web` service may have `ports` in `compose.yml`.
+
+Once you can log in with your own SSH key, turn off passwords. Keep this
+session open and check that a second login works before closing it:
+
+```bash
+echo "PasswordAuthentication no" | sudo tee /etc/ssh/sshd_config.d/00-t3adi.conf
+sudo systemctl reload ssh
+```
+
+Install security updates automatically, restarting at 04:30 when needed:
+
+```bash
+sudo install -m 644 /opt/t3adi/deploy/52t3adi-updates /etc/apt/apt.conf.d/
+sudo systemctl enable --now unattended-upgrades
+sudo unattended-upgrade --dry-run --debug
+```
+
+This covers the system and Docker. The website and API images get their updates
+with each release. The database image stays as it is until you run
+`docker compose pull db` and release again. It can't be reached from outside.
+
+## Backups
+
+Every night at 02:30 the database is encrypted and saved outside the server.
+The last 14 daily and 8 weekly copies are kept.
+
+1. On [Backblaze B2](https://www.backblaze.com/cloud-storage), which has 10 GB
+   free, create a private bucket. Set its lifecycle to keep only the last
+   version of each file, or deleted copies will still use space. Create an
+   application key limited to this bucket, with read and write access.
+2. On [Healthchecks.io](https://healthchecks.io), create a check with the
+   schedule `30 2 * * *` in the server's time zone and one hour of grace. It
+   emails you when a backup fails, and also when none arrives, for example
+   because the server is down.
+3. Fill in the settings:
+
+   ```bash
+   sudo -u deploy cp /opt/t3adi/deploy/backup.env.example /opt/t3adi/deploy/backup.env
+   sudo -u deploy chmod 600 /opt/t3adi/deploy/backup.env
+   sudo -u deploy nano /opt/t3adi/deploy/backup.env
+   ```
+
+   **Save `RESTIC_PASSWORD` and the bucket settings in your password manager.**
+   If the server is lost, no backup can be opened without them.
+
+4. After the first release, make a backup now, then every night:
+
+   ```bash
+   sudo install -m 644 /opt/t3adi/deploy/systemd/t3adi-backup.* /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl start t3adi-backup.service
+   sudo systemctl enable --now t3adi-backup.timer
+   ```
+
+   If it fails, see why with `journalctl -u t3adi-backup`.
+
+### Restore a backup
+
+Check a backup without touching the live site. Do this before launch, and from
+time to time after:
+
+```bash
+sudo -u deploy bash /opt/t3adi/deploy/restore.sh
+```
+
+It restores the latest backup into a separate database, `t3adi_restored`, and
+prints how many reports it holds.
+
+To make a backup the live database:
+
+```bash
+sudo -u deploy bash /opt/t3adi/deploy/restore.sh --replace
+```
+
+The site can't show or receive reports for a few seconds. Everything added
+since the backup leaves the live site, but the old database is kept as
+`t3adi_before_restore`. Once you no longer need it, delete it:
+
+```bash
+cd /opt/t3adi && export RELEASE=$(cat deploy/.current-release)
+docker compose --env-file deploy/.env -f deploy/compose.yml exec db \
+  dropdb --username t3adi t3adi_before_restore
+```
+
+If the backup is older than the current release, start the Release workflow
+again afterwards, so that missing migrations are applied.
+
+**If the server is lost:** set up a new one with the steps above, using the same
+`backup.env`. After its first release, run `restore.sh --replace`.
+
+## Downtime alert
+
+On [UptimeRobot](https://uptimerobot.com), which is free for this, create a
+keyword monitor:
+
+- Address: `https://<your domain>/api/health/ready`
+- Alert when the keyword `"ready"` does not exist
+- Every 5 minutes, by email
+
+This also notices when the database is down. Test it once by stopping the
+database for ten minutes before launch:
+
+```bash
+cd /opt/t3adi && export RELEASE=$(cat deploy/.current-release)
+docker compose --env-file deploy/.env -f deploy/compose.yml stop db
+docker compose --env-file deploy/.env -f deploy/compose.yml start db
+```
 
 ## Look at the server
 

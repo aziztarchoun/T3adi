@@ -4,6 +4,7 @@ node_modules/
 # Env
 .env
 .env.local
+deploy/backup.env
 
 # Written by releases on the server
 deploy/.current-release

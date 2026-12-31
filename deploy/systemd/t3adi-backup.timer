@@ -1,0 +1,10 @@
+[Unit]
+Description=Save the T3adi database every night
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+# Run a missed backup as soon as the server is back.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
