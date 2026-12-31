@@ -35,7 +35,7 @@ export function FilterChipsContent({
   return (
     <div className="flex flex-col gap-5 px-4 pb-2 pt-4">
       <div>
-        <p className="mb-2.5 text-[12px] font-bold uppercase tracking-widest text-[#4B5B68]">
+        <p className="mb-2.5 text-[14px] font-bold text-[#0F283C]">
           {copy.hazardType}
         </p>
         <div className="flex flex-wrap gap-2">
@@ -57,7 +57,7 @@ export function FilterChipsContent({
       </div>
 
       <div>
-        <p className="mb-2.5 text-[12px] font-bold uppercase tracking-widest text-[#4B5B68]">
+        <p className="mb-2.5 text-[14px] font-bold text-[#0F283C]">
           {copy.severity}
         </p>
         <div className="flex flex-wrap gap-2">

@@ -182,13 +182,16 @@ export default function ReportForm({
             })}
           </div>
         </section>
-      </div>
 
-      {/* Sticky footer: safety note + submit */}
-      <div className="sticky bottom-0 z-10 mt-4 bg-white px-[18px] pb-[max(1rem,env(safe-area-inset-bottom,0px))] pt-3 shadow-[0_-1px_0_#C9D1D6]">
-        <p className="mb-3 text-[13.5px] leading-snug text-[#4B5B68]">
+        {/* Not in the sticky footer: on a small phone it would hide the
+            severity. */}
+        <p className="text-[13.5px] leading-snug text-[#4B5B68]">
           {copy.reportSafetyNote}
         </p>
+      </div>
+
+      {/* Sticky footer */}
+      <div className="sticky bottom-0 z-10 mt-4 bg-white px-[18px] pb-[max(1rem,env(safe-area-inset-bottom,0px))] pt-3 shadow-[0_-1px_0_#C9D1D6]">
         {positionUncertain && (
           <p
             role="status"

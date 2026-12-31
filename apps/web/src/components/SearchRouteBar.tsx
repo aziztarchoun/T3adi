@@ -290,14 +290,14 @@ export default function SearchRouteBar({
             <span className="min-w-0 flex-1">
               <span
                 dir="auto"
-                className="block truncate text-start text-[15px] font-semibold text-[#0F283C]"
+                className="block truncate text-left text-[15px] rtl:text-right font-semibold text-[#0F283C]"
               >
                 {item.name}
               </span>
               {item.detail && (
                 <span
                   dir="auto"
-                  className="block truncate text-start text-[13px] text-[#4B5B68]"
+                  className="block truncate text-left text-[13px] rtl:text-right text-[#4B5B68]"
                 >
                   {item.detail}
                 </span>
@@ -394,7 +394,10 @@ export default function SearchRouteBar({
                 ? copy.routeSearchPlaceholder
                 : copy.searchPlaceholder
             }
-            className="search-input"
+            // Its own direction, so a long name shows its start. The placeholder
+            // follows the page.
+            dir={query ? "auto" : undefined}
+            className="search-input text-left rtl:text-right"
           />
 
           {query && (
@@ -406,7 +409,7 @@ export default function SearchRouteBar({
                 inputRef.current?.focus();
               }}
               aria-label={copy.clearSearch}
-              className="grid h-11 w-9 shrink-0 place-items-center text-[#4B5B68]"
+              className="grid h-11 w-11 shrink-0 place-items-center text-[#4B5B68]"
             >
               <svg
                 aria-hidden="true"
