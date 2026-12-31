@@ -25,7 +25,8 @@ interface ReportDetailsSheetProps {
   onClose: () => void;
   onUpdated: (report: ReportDto) => void;
   onFlagged: () => void;
-  onToast: (message: "vote-success" | "error" | "flag-success") => void;
+  onToast: (message: "vote-success" | "flag-success") => void;
+  onError: (error: Error) => void;
 }
 
 const severityColor: Record<ReportDto["severity"], string> = {
@@ -50,6 +51,7 @@ export default function ReportDetailsSheet({
   onUpdated,
   onFlagged,
   onToast,
+  onError,
 }: ReportDetailsSheetProps) {
   const [selectedVote, setSelectedVote] = useState<
     CastVoteInput["vote"] | null
@@ -68,7 +70,7 @@ export default function ReportDetailsSheet({
       // shows that the passage was saved.
       if (answer.vote !== "passage" || answer.vehicle) onToast("vote-success");
     },
-    onError: () => onToast("error"),
+    onError,
   });
 
   const flagMutation = useMutation({
@@ -79,7 +81,7 @@ export default function ReportDetailsSheet({
       onFlagged();
       onToast("flag-success");
     },
-    onError: () => onToast("error"),
+    onError,
   });
 
   const clearedAge =

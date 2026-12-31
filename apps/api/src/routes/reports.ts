@@ -1,8 +1,15 @@
-import { Router, type Request, type RequestHandler } from "express";
+import {
+  Router,
+  type ErrorRequestHandler,
+  type Request,
+  type RequestHandler,
+} from "express";
 import { z } from "zod";
 import {
   castVoteSchema,
   createReportSchema,
+  DEVICE_BLOCKED,
+  type DeviceBlockedDto,
   flagReportSchema,
   REPORT_SEVERITIES,
   REPORT_TYPES,
@@ -11,6 +18,7 @@ import { writeRateLimit } from "../middleware/writeRateLimit.js";
 import {
   castVote,
   createReport,
+  DeviceBlockedError,
   flagReport,
   listReports,
 } from "../services/reports.js";
@@ -153,5 +161,16 @@ router.post(
     }
   },
 );
+
+const refuseBlockedDevice: ErrorRequestHandler = (error, _req, res, next) => {
+  if (!(error instanceof DeviceBlockedError)) return next(error);
+  const body: DeviceBlockedDto = {
+    error: "This device can't send anything for now",
+    code: DEVICE_BLOCKED,
+    until: error.until.toISOString(),
+  };
+  return res.status(403).json(body);
+};
+router.use(refuseBlockedDevice);
 
 export default router;

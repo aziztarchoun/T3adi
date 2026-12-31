@@ -56,6 +56,15 @@ export const flagReportSchema = z.object({
 });
 export type FlagReportInput = z.infer<typeof flagReportSchema>;
 
+/** Answer to any write from a device that is blocked for now, with status 403. */
+export interface DeviceBlockedDto {
+  error: string;
+  code: typeof DEVICE_BLOCKED;
+  /** When it can send again. */
+  until: string;
+}
+export const DEVICE_BLOCKED = "device_blocked";
+
 /** 90 days: after that, no type of report is shown any more. */
 export const MAX_REPORT_AGE_SECONDS = 90 * 24 * 60 * 60;
 

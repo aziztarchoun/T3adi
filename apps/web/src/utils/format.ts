@@ -48,6 +48,13 @@ export function formatDateTime(date: string, language: Language) {
   }).format(new Date(date));
 }
 
+/** A day, such as "30 janvier 2027". */
+export function formatDate(date: string, language: Language) {
+  return new Intl.DateTimeFormat(numberLocale[language], {
+    dateStyle: "long",
+  }).format(new Date(date));
+}
+
 /** How sure we are and since when, such as "Confirmé · il y a 20 min". */
 export function formatConfidence(
   report: Pick<ReportDto, "confidence" | "createdAt" | "lastConfirmedAt">,

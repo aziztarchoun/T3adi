@@ -3,6 +3,7 @@ import {
   MAX_REPORT_AGE_SECONDS,
   REPORT_SEVERITIES,
 } from "@road-safety-map/shared";
+import { DeviceBlockedError } from "../api/reports";
 
 const QUEUE_KEY = "t3adi-offline-queue";
 
@@ -48,16 +49,22 @@ export function clearQueue(): void {
   localStorage.removeItem(QUEUE_KEY);
 }
 
-let activeFlush: Promise<number> | null = null;
+export interface FlushResult {
+  sent: number;
+  /** Set when reports were refused, and dropped, because of a block. */
+  blocked: DeviceBlockedError | null;
+}
+
+let activeFlush: Promise<FlushResult> | null = null;
 
 /**
- * Send the queued reports. Returns the number that were sent.
+ * Send the queued reports.
  * Failed reports are left in the queue for retry. Calls made while a flush is
  * running share its result, so a report is never sent twice.
  */
 export function flushQueue(
   submitFn: (input: CreateReportInput) => Promise<unknown>,
-): Promise<number> {
+): Promise<FlushResult> {
   activeFlush ??= sendQueue(submitFn).finally(() => {
     activeFlush = null;
   });
@@ -66,8 +73,8 @@ export function flushQueue(
 
 async function sendQueue(
   submitFn: (input: CreateReportInput) => Promise<unknown>,
-): Promise<number> {
-  let sent = 0;
+): Promise<FlushResult> {
+  const result: FlushResult = { sent: 0, blocked: null };
   for (const item of readQueue()) {
     const ageSeconds = Math.max(
       0,
@@ -81,15 +88,17 @@ async function sendQueue(
     ) {
       try {
         await submitFn({ ...item.input, ageSeconds });
-      } catch {
-        continue;
+        result.sent++;
+      } catch (error) {
+        // The block lasts weeks: drop it instead of retrying all that time.
+        if (!(error instanceof DeviceBlockedError)) continue;
+        result.blocked = error;
       }
-      sent++;
     }
     // Read again: a report may have been added while this one was sent.
     writeQueue(readQueue().filter(({ id }) => id !== item.id));
   }
-  return sent;
+  return result;
 }
 
 /**
@@ -97,13 +106,13 @@ async function sendQueue(
  * time the device reconnects. Call the returned function to stop.
  */
 export function registerOnlineFlush(
-  onFlush: (count: number) => void,
+  onFlush: (result: FlushResult) => void,
   submitFn: (input: CreateReportInput) => Promise<unknown>,
 ): () => void {
   let stopped = false;
   const handler = async () => {
-    const count = await flushQueue(submitFn);
-    if (count > 0 && !stopped) onFlush(count);
+    const result = await flushQueue(submitFn);
+    if ((result.sent > 0 || result.blocked) && !stopped) onFlush(result);
   };
 
   window.addEventListener("online", handler);

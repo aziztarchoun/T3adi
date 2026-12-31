@@ -275,7 +275,6 @@ erDiagram
     uuid id PK
     string device_token
     int reputation_score
-    boolean is_banned
     timestamp created_at
   }
   REPORTS {
@@ -335,6 +334,11 @@ erDiagram
   identity, update rather than duplicate.
 - `devices.device_token`: a random UUID generated client-side, never tied
   to anything identifying.
+- A device is blocked when flags hid three of its reports within 30 days of
+  each other. For 30 days after the last of them, it can't send reports, votes
+  or flags (`403`, code `device_blocked`), but can still read the map and plan
+  routes. This is worked out from `reports.auto_hidden_at`, not stored, so
+  restoring a report can lift it. Reports hidden by a moderator don't count.
 - Every report/confirmation/flag has exactly one of `user_id` or
   `device_id` set — this is how "anonymous by default, optional accounts"
   is implemented at the data layer.
@@ -401,7 +405,6 @@ active report is treated as a confirmation of the existing report
 | `GET /api/moderation/flags`               | moderator      | Reports with open flags or hidden by them   |
 | `POST /api/moderation/reports/:id/hide`   | moderator      | Hide a report                               |
 | `POST /api/moderation/reports/:id/unhide` | moderator      | Restore a hidden report and close its flags |
-| `POST /api/moderation/users/:id/ban`      | moderator      | Ban a user/device                           |
 
 Photo upload endpoints are deferred (see Phase 1/2).
 

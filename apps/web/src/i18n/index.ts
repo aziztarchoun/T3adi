@@ -166,7 +166,7 @@ export const translations = {
             ],
             [
               "ما فائدته؟",
-              "حتى نحسب كل شخص مرة واحدة ونحدّ من الإساءة. لا يقول شيئًا عنك أو عن هاتفك، لكنه يربط بين كل ما ترسله. المستخدمون الآخرون لا يرونه.",
+              "حتى نحسب كل شخص مرة واحدة ونحدّ من الإساءة. لا يقول شيئًا عنك أو عن هاتفك، لكنه يربط بين كل ما ترسله. المستخدمون الآخرون لا يرونه. إذا أُخفيت عدة بلاغات لك بعد تبليغ الناس عنها، يتوقف الإرسال من جهازك لمدة 30 يومًا.",
             ],
             [
               "كيف تحذفه؟",
@@ -318,6 +318,9 @@ export const translations = {
     moderationError: "تعذر تحميل البلاغات.",
     offlineQueued: "أنت غير متصل — تم حفظ البلاغ وسيُرسل عند الاتصال.",
     offlineFlushed: "تم إرسال البلاغات المحفوظة ✓",
+    offlineRefused: "البلاغات المحفوظة ما تبعثتش.",
+    deviceBlocked:
+      "الإرسال من هذا الجهاز متوقّف حتّى {date}. ما زلت تنجّم تستعمل الخريطة وتقارن الطرق.",
     yourLocation: "موقعك الحالي",
     routeToggle: "تقييم الطريق",
     routeToggleActive: "إنهاء الطريق",
@@ -527,7 +530,7 @@ export const translations = {
             ],
             [
               "À quoi il sert",
-              "À compter chaque personne une seule fois et à limiter les abus. Il ne dit rien de vous ni de votre téléphone, mais il relie vos envois entre eux. Les autres utilisateurs ne le voient pas.",
+              "À compter chaque personne une seule fois et à limiter les abus. Il ne dit rien de vous ni de votre téléphone, mais il relie vos envois entre eux. Les autres utilisateurs ne le voient pas. Si plusieurs de vos signalements sont masqués après avoir été signalés par d'autres personnes, l'envoi depuis votre appareil est suspendu pendant 30 jours.",
             ],
             [
               "Comment le supprimer",
@@ -689,6 +692,9 @@ export const translations = {
     offlineQueued:
       "Hors ligne — signalement sauvegardé, envoi à la reconnexion.",
     offlineFlushed: "Signalements envoyés ✓",
+    offlineRefused: "Vos signalements enregistrés n'ont pas été envoyés.",
+    deviceBlocked:
+      "L'envoi depuis cet appareil est suspendu jusqu'au {date}. Vous pouvez toujours utiliser la carte et comparer les itinéraires.",
     yourLocation: "Votre position actuelle",
     routeToggle: "Évaluer l'itinéraire",
     routeToggleActive: "Quitter l'itinéraire",
@@ -902,7 +908,7 @@ export const translations = {
             ],
             [
               "What it is for",
-              "Counting each person once and limiting abuse. It says nothing about you or your phone, but it links what you send together. Other users can't see it.",
+              "Counting each person once and limiting abuse. It says nothing about you or your phone, but it links what you send together. Other users can't see it. If several of your reports are hidden after other people flag them, sending from your device is paused for 30 days.",
             ],
             [
               "Removing it",
@@ -1058,6 +1064,9 @@ export const translations = {
     offlineQueued:
       "You're offline — report saved and will be sent when reconnected.",
     offlineFlushed: "Offline reports sent ✓",
+    offlineRefused: "Your saved reports were not sent.",
+    deviceBlocked:
+      "Sending from this device is paused until {date}. You can still use the map and compare routes.",
     yourLocation: "Your current location",
     routeToggle: "Check route",
     routeToggleActive: "Exit route",

@@ -9,6 +9,7 @@ import {
 import {
   calculateRouteRisk,
   createReport,
+  DeviceBlockedError,
   NoRouteError,
   ServiceUnavailableError,
 } from "../api/reports";
@@ -44,6 +45,7 @@ import { useIsMobile } from "../hooks/useIsMobile";
 import { useReports } from "../hooks/useReports";
 import { translations, type Language } from "../i18n";
 import { createDriveSound, type DriveSound } from "../utils/driveSound";
+import { formatDate } from "../utils/format";
 import { enqueueReport, registerOnlineFlush } from "../utils/offlineQueue";
 import ModerationPage from "./ModerationPage";
 
@@ -121,6 +123,11 @@ export default function MapPage({ language, onLanguageChange }: MapPageProps) {
   const [offlineToast, setOfflineToast] = useState<"queued" | "flushed" | null>(
     null,
   );
+  // Set when something was refused because this device is blocked.
+  const [blockedNotice, setBlockedNotice] = useState<{
+    until: string;
+    offlineReports: boolean;
+  } | null>(null);
   const isMobile = useIsMobile();
   const queryClient = useQueryClient();
   const {
@@ -145,10 +152,14 @@ export default function MapPage({ language, onLanguageChange }: MapPageProps) {
   }, [actionMessage]);
 
   useEffect(() => {
-    const cleanup = registerOnlineFlush(() => {
+    const cleanup = registerOnlineFlush(({ blocked }) => {
+      void queryClient.invalidateQueries({ queryKey: ["reports"] });
+      if (blocked) {
+        setBlockedNotice({ until: blocked.until, offlineReports: true });
+        return;
+      }
       setOfflineToast("flushed");
       setTimeout(() => setOfflineToast(null), 4000);
-      void queryClient.invalidateQueries({ queryKey: ["reports"] });
     }, createReport);
     return cleanup;
   }, [queryClient]);
@@ -206,6 +217,14 @@ export default function MapPage({ language, onLanguageChange }: MapPageProps) {
     setLocationNotice(locationMessages[locationStatus]);
   }
 
+  function handleWriteError(error: Error) {
+    if (error instanceof DeviceBlockedError) {
+      setBlockedNotice({ until: error.until, offlineReports: false });
+    } else {
+      setActionMessage("error");
+    }
+  }
+
   const createReportMutation = useMutation({
     mutationFn: async (input: Parameters<typeof createReport>[0]) => {
       if (!navigator.onLine) {
@@ -227,7 +246,11 @@ export default function MapPage({ language, onLanguageChange }: MapPageProps) {
       setHighlightedPosition({ lat: result.lat, lng: result.lng });
       window.setTimeout(() => setHighlightedPosition(null), 4000);
     },
-    onError: () => setActionMessage("error"),
+    onError: (error) => {
+      // Trying again would be refused too.
+      if (error instanceof DeviceBlockedError) setReportFormOpen(false);
+      handleWriteError(error);
+    },
   });
 
   const handleReportButtonClick = () => {
@@ -822,7 +845,44 @@ export default function MapPage({ language, onLanguageChange }: MapPageProps) {
               if (isOnTrip && place) void planRoute(place, routeStart);
             }}
             onToast={setActionMessage}
+            onError={handleWriteError}
           />
+        )}
+
+        {/* At the top, so that it covers neither a sheet's buttons nor drive
+            mode's alerts. */}
+        {blockedNotice && !driving && (
+          <div
+            role="status"
+            className="fixed left-4 right-4 top-4 z-[1900] mx-auto flex max-w-md items-start gap-2 rounded-[14px] bg-[#FFF4D6] py-1.5 pe-1.5 ps-[14px] text-[15px] font-semibold leading-snug text-[#0F283C] shadow-xl"
+          >
+            <p className="flex-1 py-2">
+              {blockedNotice.offlineReports && `${copy.offlineRefused} `}
+              {copy.deviceBlocked.replace(
+                "{date}",
+                formatDate(blockedNotice.until, language),
+              )}
+            </p>
+            <button
+              type="button"
+              onClick={() => setBlockedNotice(null)}
+              aria-label={copy.close}
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-[10px] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C]"
+            >
+              <svg
+                aria-hidden="true"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+              >
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
         )}
 
         {actionMessage && (
