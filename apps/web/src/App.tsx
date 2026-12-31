@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
 import type { Language } from "./i18n";
+import HowPage from "./pages/HowPage";
 import MapPage from "./pages/MapPage";
 import PrivacyPage from "./pages/PrivacyPage";
 
 const LANGUAGE_KEY = "t3adi-language";
-// After "#", so it opens on any host without a server rule, and offline.
-const PRIVACY_HASH = "#privacy";
+// After "#", so they open on any host without a server rule, and offline.
+const INFO_PAGES = new Map([
+  ["#how", HowPage],
+  ["#privacy", PrivacyPage],
+]);
 
 function getInitialLanguage(): Language {
   try {
@@ -19,12 +23,11 @@ function getInitialLanguage(): Language {
 
 export default function App() {
   const [language, setLanguage] = useState<Language>(getInitialLanguage);
-  const [privacyOpen, setPrivacyOpen] = useState(
-    () => window.location.hash === PRIVACY_HASH,
-  );
-  // Someone who opens the privacy page directly must not be asked for their
+  const [hash, setHash] = useState(() => window.location.hash);
+  const InfoPage = INFO_PAGES.get(hash);
+  // Someone who opens one of these pages directly must not be asked for their
   // position, nor contact the map service, before reading it.
-  const [mapStarted, setMapStarted] = useState(!privacyOpen);
+  const [mapStarted, setMapStarted] = useState(!InfoPage);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -38,15 +41,14 @@ export default function App() {
 
   useEffect(() => {
     const handleHashChange = () => {
-      const open = window.location.hash === PRIVACY_HASH;
-      setPrivacyOpen(open);
-      if (!open) setMapStarted(true);
+      setHash(window.location.hash);
+      if (!INFO_PAGES.has(window.location.hash)) setMapStarted(true);
     };
     window.addEventListener("hashchange", handleHashChange);
     return () => window.removeEventListener("hashchange", handleHashChange);
   }, []);
 
-  function closePrivacy() {
+  function closeInfoPage() {
     // Going back keeps the phone's back button from reopening the page.
     if (mapStarted) window.history.back();
     else window.location.replace("#");
@@ -55,16 +57,17 @@ export default function App() {
   return (
     <>
       {mapStarted && (
-        // Kept while the privacy page covers it, so a trip isn't lost.
-        <div className={privacyOpen ? "invisible" : undefined}>
+        // Kept while a page covers it, so a trip isn't lost.
+        <div className={InfoPage ? "invisible" : undefined}>
           <MapPage language={language} onLanguageChange={setLanguage} />
         </div>
       )}
-      {privacyOpen && (
-        <PrivacyPage
+      {InfoPage && (
+        <InfoPage
+          key={hash}
           language={language}
           onLanguageChange={setLanguage}
-          onClose={closePrivacy}
+          onClose={closeInfoPage}
         />
       )}
     </>

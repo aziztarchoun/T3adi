@@ -2,7 +2,6 @@ import type {
   CastVoteInput,
   CreateReportInput,
   FlagReportInput,
-  FlaggedReportDto,
   ReportDto,
 } from "@road-safety-map/shared";
 import { DEVICE_BLOCKED } from "@road-safety-map/shared";
@@ -185,56 +184,4 @@ export async function flagReport(
   if (!response.ok) {
     throw await writeError(response, "Failed to flag report");
   }
-}
-
-// ---------------------------------------------------------------------------
-// Moderation API (requires moderator token)
-// ---------------------------------------------------------------------------
-
-export async function fetchFlaggedReports(
-  token: string,
-): Promise<FlaggedReportDto[]> {
-  const response = await fetch(`${API_BASE_URL}/api/moderation/flags`, {
-    headers: { Authorization: `Bearer ${token}` },
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (response.status === 401) throw new Error("unauthorized");
-  if (!response.ok) throw new Error("Failed to load flags");
-  return response.json() as Promise<FlaggedReportDto[]>;
-}
-
-export async function hideReport(id: string, token: string): Promise<void> {
-  const response = await fetch(
-    `${API_BASE_URL}/api/moderation/reports/${id}/hide`,
-    {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
-    },
-  );
-  if (!response.ok) throw new Error("Failed to hide report");
-}
-
-export async function unhideReport(id: string, token: string): Promise<void> {
-  const response = await fetch(
-    `${API_BASE_URL}/api/moderation/reports/${id}/unhide`,
-    {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
-    },
-  );
-  if (!response.ok) throw new Error("Failed to unhide report");
-}
-
-export async function dismissReportFlags(
-  id: string,
-  token: string,
-): Promise<void> {
-  const response = await fetch(
-    `${API_BASE_URL}/api/moderation/reports/${id}/dismiss`,
-    {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
-    },
-  );
-  if (!response.ok) throw new Error("Failed to dismiss flags");
 }

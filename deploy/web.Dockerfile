@@ -14,7 +14,9 @@ COPY apps/web apps/web
 # Both keys end up in the public website. Restrict them to the domain.
 ARG VITE_MAPTILER_KEY=
 ARG VITE_CARTO_KEY=
-ENV VITE_MAPTILER_KEY=$VITE_MAPTILER_KEY VITE_CARTO_KEY=$VITE_CARTO_KEY
+# Shows the test locations in the menu. Only deploy/compose.local.yml sets it.
+ARG VITE_TEST_LOCATIONS=
+ENV VITE_MAPTILER_KEY=$VITE_MAPTILER_KEY VITE_CARTO_KEY=$VITE_CARTO_KEY VITE_TEST_LOCATIONS=$VITE_TEST_LOCATIONS
 
 RUN npm run build --workspace=packages/shared
 RUN npm run build --workspace=apps/web

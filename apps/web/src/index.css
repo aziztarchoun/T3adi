@@ -68,15 +68,6 @@ body {
 .brand-header {
 }
 
-.t3adi-sidebar {
-  background-color: #0f283c !important;
-  color: #f8f8f6 !important;
-}
-
-.t3adi-sidebar-header {
-  border-bottom: 1px solid rgb(251 182 21 / 25%);
-}
-
 .app-shell .bg-white,
 .app-shell .bg-white\/95 {
   background-color: var(--color-surface) !important;
@@ -928,17 +919,6 @@ body {
   transform-origin: 50% 100%;
 }
 
-.t3adi-sidebar {
-  border-radius: 1.75rem 0 0 1.75rem;
-  border-inline-start: 1px solid rgb(251 182 21 / 24%);
-}
-
-.t3adi-sidebar nav button,
-.t3adi-sidebar nav a,
-.t3adi-sidebar > div button {
-  border-radius: 0.9rem;
-}
-
 @media (max-width: 640px) {
   .filter-control {
     padding-inline: 0.5rem;
@@ -961,11 +941,6 @@ body {
     .filter-reset {
       padding-inline: 0.4rem;
       font-size: 0.65rem;
-    }
-
-    .t3adi-sidebar {
-      width: min(20rem, 92vw);
-      border-radius: 1.5rem 0 0 1.5rem;
     }
   }
 }

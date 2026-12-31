@@ -89,8 +89,7 @@ export const translations = {
     locationPromptBody:
       "اسمح بالموقع باش نفتحلك الخريطة من بلاصتك. نحتفظوا بآخر موقع على جهازك فقط وما نتبعوكش.",
     allowLocation: "السماح بالموقع",
-    useTunisTest: "📍 اختبار بموقع تونس (تخطي GPS)",
-    testLocations: "مواقع تجريبية في تونس",
+    testLocations: "للتجربة فقط",
     locationOutsideTunisia:
       "تم اكتشاف موقع خارج تونس (مثل ماليزيا). تم تثبيت الخريطة في تونس للاختبار.",
     safariLocationHint:
@@ -144,16 +143,44 @@ export const translations = {
     zoomOut: "تصغير الخريطة",
     mapControls: "أدوات الخريطة",
     centerLocation: "العودة إلى موقعي",
-    about: "حول",
-    github: "GitHub",
     reportSiteIssue: "الإبلاغ عن مشكلة في الموقع",
-    aboutText:
-      "تعدي؟ هي خريطة مجتمعية مفتوحة المصدر لتحديد ظروف الطرق الخطيرة وتبدأ في تونس.",
-    communityNotice:
-      "البلاغات مقدمة من المستخدمين ولا تعتبر مصدرًا رسميًا لحالة الطرق.",
+    backToMap: "الرجوع إلى الخريطة",
+    contact: "اتصل بنا",
+    sourceCode: "الشيفرة المصدرية (GitHub)",
+    how: {
+      title: "كيف تعمل تعدّي؟",
+      intro: "اللي تعدّى قبلك، يقلّك.",
+      driversTitle: "البلاغات تأتي من السائقين",
+      driversText:
+        "ليست من الشرطة ولا من مصدر رسمي. أوقف سيارتك قبل أن ترسل بلاغًا.",
+      emptyTitle: "لا توجد بلاغات؟ هذا لا يعني أن الطريق سالك",
+      emptyText: "ربما لم يبلّغ أحد عن الخطر بعد. كن حذرًا، خاصة عند المطر.",
+      confidenceTitle: "بعض البلاغات مؤكّدة أكثر من غيرها",
+      confidenceText: {
+        confirmed: "شخصان على الأقل يؤكّدانه.",
+        unconfirmed: "شخص واحد فقط بلّغ عنه.",
+        contested: "بعد آخر تأكيد، تعدّى شخص من هناك أو قال إن الخطر زال.",
+      },
+      expiryTitle: "البلاغات تختفي مع الوقت",
+      expiryText: "إذا لم يؤكّده أحد من جديد، يختفي البلاغ من الخريطة بعد:",
+      expiry: {
+        flooding: "8 ساعات",
+        blocked: "6 ساعات",
+        accident_obstacle: "6 ساعات",
+        other: "24 ساعة",
+        pothole: "90 يومًا",
+      },
+      emergencyTitle: "في حالة الطوارئ، اتصل",
+      emergencyText: "تعدّي؟ لا تُعلم الإسعاف ولا الشرطة.",
+      emergency: {
+        "197": ["الشرطة", "في المدن"],
+        "193": ["الحرس الوطني", "خارج المدن"],
+        "190": ["الإسعاف", "SAMU"],
+        "198": ["الحماية المدنية", "الحرائق والإنقاذ"],
+      },
+    },
     privacy: {
       title: "الخصوصية",
-      backToMap: "الرجوع إلى الخريطة",
       intro:
         "تعدي؟ بلا حسابات، بلا إعلانات وبلا تتبّع للزوار. لا نطلب أبدًا اسمك أو رقم هاتفك أو بريدك الإلكتروني. هذا ما يحفظه التطبيق ومن تصله البيانات.",
       sections: [
@@ -299,27 +326,6 @@ export const translations = {
       dangerous: "ما تعدّيش",
       blocked: "مسكّرة",
     },
-    moderation: "الإشراف",
-    moderatorTokenPrompt: "أدخل رمز المشرف",
-    moderatorTokenLabel: "رمز المشرف",
-    moderatorTokenSubmit: "دخول",
-    moderatorTokenError: "رمز غير صحيح أو تعذر الاتصال.",
-    flaggedReports: "البلاغات المُبلَّغ عنها",
-    noFlags: "لا توجد بلاغات مُعلَّقة. 🎉",
-    hideReport: "إخفاء",
-    unhideReport: "استرجاع",
-    dismissFlags: "تجاهل البلاغات",
-    flaggedBy: "عدد الناس اللي بلّغو",
-    lastFlagged: "آخر تبليغ",
-    autoHidden: "مخفي تلقائيًا",
-    flagReason: {
-      inaccurate: "موش صحيح",
-      spam: "سبام",
-      offensive: "مسيء",
-    },
-    viewOnMap: "عرض على الخريطة",
-    moderationLoading: "جاري التحميل...",
-    moderationError: "تعذر تحميل البلاغات.",
     offlineQueued: "أنت غير متصل — تم حفظ البلاغ وسيُرسل عند الاتصال.",
     offlineFlushed: "تم إرسال البلاغات المحفوظة ✓",
     offlineRefused: "البلاغات المحفوظة ما تبعثتش.",
@@ -457,8 +463,7 @@ export const translations = {
     locationPromptBody:
       "Autorisez la localisation pour ouvrir la carte près de vous. Votre dernière position est conservée uniquement sur cet appareil, sans suivi.",
     allowLocation: "Autoriser la localisation",
-    useTunisTest: "📍 Tester à Tunis (sans GPS)",
-    testLocations: "Positions de test en Tunisie",
+    testLocations: "Pour tester uniquement",
     locationOutsideTunisia:
       "Position détectée hors Tunisie (ex: Malaisie). Carte maintenue à Tunis pour tester.",
     safariLocationHint:
@@ -512,16 +517,47 @@ export const translations = {
     zoomOut: "Réduire la carte",
     mapControls: "Contrôles de la carte",
     centerLocation: "Centrer sur ma position",
-    about: "À propos",
-    github: "GitHub",
     reportSiteIssue: "Signaler un problème du site",
-    aboutText:
-      "T3adi? est une carte communautaire open source des conditions routières dangereuses, lancée en Tunisie.",
-    communityNotice:
-      "Les signalements viennent des utilisateurs et ne sont pas une source officielle.",
+    backToMap: "Retour à la carte",
+    contact: "Nous contacter",
+    sourceCode: "Code source (GitHub)",
+    how: {
+      title: "Comment ça marche",
+      intro: "Ceux qui sont passés avant vous vous préviennent.",
+      driversTitle: "Les signalements viennent des conducteurs",
+      driversText:
+        "Pas de la police ni d'une source officielle. Arrêtez-vous avant de signaler un danger.",
+      emptyTitle: "Aucun signalement ? La route n'est pas forcément dégagée",
+      emptyText:
+        "Peut-être que personne n'a encore signalé le danger. Restez prudent, surtout quand il pleut.",
+      confidenceTitle: "Certains signalements sont plus sûrs que d'autres",
+      confidenceText: {
+        confirmed: "Au moins deux personnes le confirment.",
+        unconfirmed: "Une seule personne l'a signalé.",
+        contested:
+          "Depuis la dernière confirmation, quelqu'un est passé ou a dit que c'était dégagé.",
+      },
+      expiryTitle: "Les signalements disparaissent avec le temps",
+      expiryText:
+        "Sans nouvelle confirmation, un signalement quitte la carte après :",
+      expiry: {
+        flooding: "8 heures",
+        blocked: "6 heures",
+        accident_obstacle: "6 heures",
+        other: "24 heures",
+        pothole: "90 jours",
+      },
+      emergencyTitle: "En cas d'urgence, appelez",
+      emergencyText: "T3adi? ne prévient ni les secours ni la police.",
+      emergency: {
+        "197": ["Police", "en ville"],
+        "193": ["Garde nationale", "hors des villes"],
+        "190": ["Ambulance", "SAMU"],
+        "198": ["Protection civile", "incendies et secours"],
+      },
+    },
     privacy: {
       title: "Confidentialité",
-      backToMap: "Retour à la carte",
       intro:
         "T3adi n'a ni comptes, ni publicité, ni suivi des visiteurs. Nous ne demandons jamais votre nom, votre téléphone ou votre e-mail. Voici ce que l'application enregistre et qui le reçoit.",
       sections: [
@@ -676,27 +712,6 @@ export const translations = {
       dangerous: "Dangereux",
       blocked: "Impassable",
     },
-    moderation: "Modération",
-    moderatorTokenPrompt: "Entrez le jeton de modération",
-    moderatorTokenLabel: "Jeton modérateur",
-    moderatorTokenSubmit: "Connexion",
-    moderatorTokenError: "Jeton incorrect ou erreur de connexion.",
-    flaggedReports: "Signalements signalés",
-    noFlags: "Aucun signalement en attente. 🎉",
-    hideReport: "Masquer",
-    unhideReport: "Rétablir",
-    dismissFlags: "Ignorer les signalements",
-    flaggedBy: "Personnes l'ayant signalé",
-    lastFlagged: "Dernière fois",
-    autoHidden: "Masqué automatiquement",
-    flagReason: {
-      inaccurate: "Faux",
-      spam: "Spam",
-      offensive: "Offensant",
-    },
-    viewOnMap: "Voir sur la carte",
-    moderationLoading: "Chargement...",
-    moderationError: "Impossible de charger les signalements.",
     offlineQueued:
       "Hors ligne — signalement sauvegardé, envoi à la reconnexion.",
     offlineFlushed: "Signalements envoyés ✓",
@@ -839,8 +854,7 @@ export const translations = {
     locationPromptBody:
       "Allow location access to open the map near you. Your last location is stored only on this device; we do not track you.",
     allowLocation: "Allow location",
-    useTunisTest: "📍 Test in Tunis (Skip GPS)",
-    testLocations: "Test locations in Tunisia",
+    testLocations: "For testing only",
     locationOutsideTunisia:
       "Location detected outside Tunisia (e.g. Malaysia). Map kept in Tunis for testing.",
     safariLocationHint:
@@ -894,16 +908,46 @@ export const translations = {
     zoomOut: "Zoom out",
     mapControls: "Map controls",
     centerLocation: "Center on my location",
-    about: "About",
-    github: "GitHub",
     reportSiteIssue: "Report a site issue",
-    aboutText:
-      "T3adi? is an open-source community map for dangerous road conditions, starting in Tunisia.",
-    communityNotice:
-      "Reports come from users and are not an official source of road status.",
+    backToMap: "Back to the map",
+    contact: "Contact us",
+    sourceCode: "Source code (GitHub)",
+    how: {
+      title: "How it works",
+      intro: "Whoever passed before you tells you.",
+      driversTitle: "Reports come from drivers",
+      driversText:
+        "Not from the police or any official source. Stop the car before you report a hazard.",
+      emptyTitle: "No reports? The road may still not be clear",
+      emptyText:
+        "Maybe nobody has reported the hazard yet. Stay careful, especially when it rains.",
+      confidenceTitle: "Some reports are more certain than others",
+      confidenceText: {
+        confirmed: "At least two people confirm it.",
+        unconfirmed: "Only one person has reported it.",
+        contested:
+          "Since it was last confirmed, someone got through or said it was cleared.",
+      },
+      expiryTitle: "Reports disappear with time",
+      expiryText: "If nobody confirms it again, a report leaves the map after:",
+      expiry: {
+        flooding: "8 hours",
+        blocked: "6 hours",
+        accident_obstacle: "6 hours",
+        other: "24 hours",
+        pothole: "90 days",
+      },
+      emergencyTitle: "In an emergency, call",
+      emergencyText: "T3adi? does not alert the police or rescue services.",
+      emergency: {
+        "197": ["Police", "in towns"],
+        "193": ["National Guard", "outside towns"],
+        "190": ["Ambulance", "SAMU"],
+        "198": ["Civil Protection", "fire and rescue"],
+      },
+    },
     privacy: {
       title: "Privacy",
-      backToMap: "Back to the map",
       intro:
         "T3adi has no accounts, no ads and no visitor tracking. We never ask for your name, phone number or email. Here is what the app stores and who receives it.",
       sections: [
@@ -1052,27 +1096,6 @@ export const translations = {
       dangerous: "Dangerous",
       blocked: "Impassable",
     },
-    moderation: "Moderation",
-    moderatorTokenPrompt: "Enter moderator token",
-    moderatorTokenLabel: "Moderator token",
-    moderatorTokenSubmit: "Sign in",
-    moderatorTokenError: "Incorrect token or connection error.",
-    flaggedReports: "Flagged reports",
-    noFlags: "No pending flags. 🎉",
-    hideReport: "Hide",
-    unhideReport: "Restore",
-    dismissFlags: "Dismiss flags",
-    flaggedBy: "People who flagged it",
-    lastFlagged: "Last flag",
-    autoHidden: "Hidden automatically",
-    flagReason: {
-      inaccurate: "Never true",
-      spam: "Spam",
-      offensive: "Offensive",
-    },
-    viewOnMap: "View on map",
-    moderationLoading: "Loading...",
-    moderationError: "Could not load flagged reports.",
     offlineQueued:
       "You're offline — report saved and will be sent when reconnected.",
     offlineFlushed: "Offline reports sent ✓",

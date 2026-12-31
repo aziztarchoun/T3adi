@@ -52,9 +52,9 @@ Built, on the `dev` branch:
 - Reports, Votes, Passages, Cleared reports and Confidence in words
 - Comparing routes, and drive mode (beta)
 - Reports saved without signal and sent later
-- Automatic hiding, 30-day blocks and the moderation page
+- Automatic hiding and 30-day blocks
 - The daily summary for the owner
-- The privacy page
+- The privacy page, and a page that explains how T3adi works
 - The production setup, releases and encrypted backups
 
 Not done yet:
@@ -120,7 +120,7 @@ always shows the level with an age and says what it is based on.
   days of each other. For 30 days after the last one, it can't send Reports,
   Votes, Passages or Flags. It can still use the map and routes. Restoring one
   of the Reports can lift the block.
-- Reports hidden by hand, from the moderation page, don't count towards a block.
+- Reports hidden by hand, through the API, don't count towards a block.
 - Each device and each address can only send a limited number of things every
   15 minutes.
 - At 20:00 in Tunisia, the owner gets a Telegram message about the Reports that

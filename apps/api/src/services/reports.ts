@@ -12,6 +12,7 @@ import type {
 } from "@road-safety-map/shared";
 import { pool } from "../db/client.js";
 
+// The website tells people when reports expire ("how" in apps/web/src/i18n).
 const FRESHNESS_WINDOWS_HOURS: Record<
   ReportType,
   { fresh: number; expires: number }
