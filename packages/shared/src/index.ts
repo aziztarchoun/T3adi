@@ -33,7 +33,7 @@ export const REPORT_STATUSES = [
 ] as const;
 export type ReportStatus = (typeof REPORT_STATUSES)[number];
 
-export const CONFIRMATION_VOTES = ["confirm", "dispute", "resolved"] as const;
+export const CONFIRMATION_VOTES = ["still_there", "cleared"] as const;
 export type ConfirmationVote = (typeof CONFIRMATION_VOTES)[number];
 
 export const REPORT_FLAG_REASONS = ["inaccurate", "spam", "offensive"] as const;
@@ -83,7 +83,7 @@ export interface ReportDto {
   createdAt: string;
   lastConfirmedAt: string | null;
   confirmationCount: number;
-  disputeCount: number;
+  clearedCount: number;
   /** 0-100, see docs/PROJECT_PLAN.md Phase 6 */
   confidence: number;
   /** Human-readable summary, e.g. "3 confirmations, last confirmed 4 minutes ago" */

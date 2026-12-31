@@ -132,7 +132,7 @@ describe("reports API", () => {
       now.getTime(),
     );
     expect(freshBlocked).toBe(80);
-    // A dispute lowers trust and the score.
+    // A "cleared" vote lowers trust and the score.
     expect(
       calculateConfidence("blocked", "blocked", now, now, 1, 1, now.getTime()),
     ).toBe(60);
@@ -206,8 +206,11 @@ describe("reports API", () => {
       `${baseUrl}/api/reports/not-a-uuid/confirmations`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ vote: "confirm" }),
+        headers: {
+          "Content-Type": "application/json",
+          "X-Device-Token": randomUUID(),
+        },
+        body: JSON.stringify({ vote: "still_there" }),
       },
     );
 
@@ -244,7 +247,10 @@ describe("reports API", () => {
 
     const response = await fetch(`${baseUrl}/api/reports`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Device-Token": randomUUID(),
+      },
       body: JSON.stringify({
         lat: 36.8,
         lng: 10.18,
@@ -521,8 +527,11 @@ describe("reports API", () => {
       `${baseUrl}/api/reports/${reports[0].id}/confirmations`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ vote: "confirm" }),
+        headers: {
+          "Content-Type": "application/json",
+          "X-Device-Token": randomUUID(),
+        },
+        body: JSON.stringify({ vote: "still_there" }),
       },
     );
     const updated = (await response.json()) as Record<string, unknown>;
@@ -663,7 +672,7 @@ describe("reports API", () => {
             "Content-Type": "application/json",
             "X-Device-Token": "route-hazard-test",
           },
-          body: JSON.stringify({ vote: "confirm" }),
+          body: JSON.stringify({ vote: "still_there" }),
         },
       );
       expect(voteResponse.status).toBe(200);
@@ -1040,7 +1049,7 @@ describe("reports API", () => {
       await fetch(`${baseUrl}/api/reports/${id}/confirmations`, {
         method: "POST",
         headers,
-        body: JSON.stringify({ vote: "resolved" }),
+        body: JSON.stringify({ vote: "cleared" }),
       });
       expect(await listedIds()).not.toContain(id);
       expect(await hazardIds()).not.toContain(id);

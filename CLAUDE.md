@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this project is
 
-T3adi is an open-source community map for reporting dangerous road conditions in Tunisia (flooding, potholes, blocked roads, accidents). Reports have a confidence score that decays over time and can be confirmed or disputed by other drivers. The full design rationale and DB schema live in `docs/PROJECT_PLAN.md`.
+T3adi is an open-source community map for reporting dangerous road conditions in Tunisia (flooding, potholes, blocked roads, accidents). Reports have a confidence score that decays over time and other drivers can say if the hazard is still there or cleared. The full design rationale and DB schema live in `docs/PROJECT_PLAN.md`.
 
 Follow `docs/brand-guidelines.md` for all design and text (colors, fonts, logo, voice). Don't run `sync-brand-to-tokens.cjs` in this repo.
 
@@ -94,7 +94,7 @@ confidence = SEVERITY_WEIGHT × recencyFactor × trustFactor × 100
 ```
 
 - `recencyFactor` decays linearly from 1 → 0 between the type's `fresh` window and `expires` window (e.g. flooding: fresh 2 h, expires 8 h).
-- `trustFactor = clamp(0.6 + 0.2 × (confirmations − disputes), 0, 1)`
+- `trustFactor = clamp(0.6 + 0.2 × ("still there" votes − "cleared" votes), 0, 1)`
 - Severity weights: safe 0.4, caution 0.6, dangerous 0.8, blocked 1.0
 
 Near-duplicate reports (same type + within 75 m + within 30 minutes) are merged into a confirmation on the existing report rather than creating a new row.

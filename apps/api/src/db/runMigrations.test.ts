@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { closeDatabase, pool as mainPool } from "./client.js";
@@ -82,6 +83,52 @@ describe("migrations", () => {
 
       await writeFile(file, "CREATE TABLE half_done (id int);");
       expect(await runMigrations(pool, directory)).toEqual(["001_broken.sql"]);
+    } finally {
+      await rm(directory, { recursive: true });
+    }
+  });
+});
+
+describe("007_two_votes", () => {
+  it("drops old disputes and keeps the reports and other votes", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "t3adi-migrations-"));
+    try {
+      await cp(
+        fileURLToPath(new URL("./migrations", import.meta.url)),
+        directory,
+        {
+          recursive: true,
+          filter: (source) => !/[/\\]0(0[7-9]|[1-9])/.test(source),
+        },
+      );
+      await runMigrations(pool, directory);
+      await addSampleReports(pool);
+      const before = await pool.query("SELECT * FROM reports ORDER BY id");
+      const votes = ["confirm", "dispute", "dispute", "resolved"];
+      for (const vote of votes) {
+        const id = randomUUID();
+        await pool.query(
+          "INSERT INTO devices (id, device_token) VALUES ($1, $2)",
+          [id, id],
+        );
+        await pool.query(
+          `INSERT INTO confirmations (id, report_id, device_id, vote)
+           VALUES ($1, $2, $1, $3)`,
+          [id, before.rows[0].id, vote],
+        );
+      }
+
+      expect(await runMigrations(pool)).toContain("007_two_votes.sql");
+
+      const after = await pool.query("SELECT * FROM reports ORDER BY id");
+      expect(after.rows).toEqual(before.rows);
+      const kept = await pool.query<{ vote: string }>(
+        "SELECT vote FROM confirmations ORDER BY vote",
+      );
+      expect(kept.rows.map(({ vote }) => vote)).toEqual([
+        "cleared",
+        "still_there",
+      ]);
     } finally {
       await rm(directory, { recursive: true });
     }

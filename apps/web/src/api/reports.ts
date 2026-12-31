@@ -56,16 +56,31 @@ export async function calculateRouteRisk(
   return response.json() as Promise<RouteRiskDto>;
 }
 
-function getDeviceToken() {
+// Used when the browser refuses to store the identity: it lasts until the page
+// is closed, so the person can still report.
+let temporaryToken: string | undefined;
+
+function createDeviceToken() {
+  // randomUUID is missing on plain HTTP, as when testing from a phone.
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(
+    "",
+  );
+}
+
+function getDeviceToken(): string {
   try {
     const storedToken = localStorage.getItem(DEVICE_TOKEN_KEY);
     if (storedToken) return storedToken;
 
-    const token = crypto.randomUUID();
+    const token = temporaryToken ?? createDeviceToken();
+    temporaryToken = token;
     localStorage.setItem(DEVICE_TOKEN_KEY, token);
     return token;
   } catch {
-    return undefined;
+    temporaryToken ??= createDeviceToken();
+    return temporaryToken;
   }
 }
 
@@ -78,14 +93,13 @@ export function getPhotoFullUrl(photoUrl?: string | null): string | null {
 }
 
 export async function uploadReportPhoto(file: File): Promise<string> {
-  const deviceToken = getDeviceToken();
   const formData = new FormData();
   formData.append("photo", file);
 
   const response = await fetch(`${API_BASE_URL}/api/reports/upload`, {
     method: "POST",
     headers: {
-      ...(deviceToken ? { "X-Device-Token": deviceToken } : {}),
+      "X-Device-Token": getDeviceToken(),
     },
     body: formData,
   });
@@ -127,12 +141,11 @@ export async function fetchReports(
 export async function createReport(
   input: CreateReportInput,
 ): Promise<ReportDto> {
-  const deviceToken = getDeviceToken();
   const response = await fetch(`${API_BASE_URL}/api/reports`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      ...(deviceToken ? { "X-Device-Token": deviceToken } : {}),
+      "X-Device-Token": getDeviceToken(),
     },
     body: JSON.stringify(input),
   });
@@ -149,14 +162,13 @@ export async function castReportVote(
   reportId: string,
   input: CastVoteInput,
 ): Promise<ReportDto> {
-  const deviceToken = getDeviceToken();
   const response = await fetch(
     `${API_BASE_URL}/api/reports/${reportId}/confirmations`,
     {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        ...(deviceToken ? { "X-Device-Token": deviceToken } : {}),
+        "X-Device-Token": getDeviceToken(),
       },
       body: JSON.stringify(input),
     },
@@ -174,14 +186,13 @@ export async function flagReport(
   reportId: string,
   input: FlagReportInput,
 ): Promise<void> {
-  const deviceToken = getDeviceToken();
   const response = await fetch(
     `${API_BASE_URL}/api/reports/${reportId}/flags`,
     {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        ...(deviceToken ? { "X-Device-Token": deviceToken } : {}),
+        "X-Device-Token": getDeviceToken(),
       },
       body: JSON.stringify(input),
     },

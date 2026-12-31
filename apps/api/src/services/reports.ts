@@ -10,8 +10,6 @@ import type {
 } from "@road-safety-map/shared";
 import { pool } from "../db/client.js";
 
-const LEGACY_DEVICE_TOKEN = "legacy-anonymous-device";
-
 const FRESHNESS_WINDOWS_HOURS: Record<
   ReportType,
   { fresh: number; expires: number }
@@ -46,12 +44,12 @@ export function calculateConfidence(
   lastConfirmedAt: Date | null,
   createdAt: Date,
   confirmationCount: number,
-  disputeCount: number,
+  clearedCount: number,
   now = Date.now(),
 ): number {
   const freshness = getReportFreshness(type, lastConfirmedAt, createdAt, now);
   if (freshness.recencyFactor <= 0) return 0;
-  const netWeightedVotes = confirmationCount - disputeCount;
+  const netWeightedVotes = confirmationCount - clearedCount;
   const trustFactor = Math.min(1, Math.max(0, 0.6 + 0.2 * netWeightedVotes));
   return Math.round(
     SEVERITY_WEIGHT[severity] * freshness.recencyFactor * trustFactor * 100,
@@ -82,7 +80,7 @@ type ReportRow = {
   created_at: Date;
   last_confirmed_at: Date | null;
   confirmation_count: string;
-  dispute_count: string;
+  cleared_count: string;
 };
 
 export function getReportFreshness(
@@ -126,7 +124,7 @@ function freshnessSummary(
 
 function toReportDto(row: ReportRow): ReportDto {
   const confirmationCount = Number(row.confirmation_count);
-  const disputeCount = Number(row.dispute_count);
+  const clearedCount = Number(row.cleared_count);
   const freshness = getReportFreshness(
     row.type,
     row.last_confirmed_at,
@@ -147,14 +145,14 @@ function toReportDto(row: ReportRow): ReportDto {
     createdAt: row.created_at.toISOString(),
     lastConfirmedAt: row.last_confirmed_at?.toISOString() ?? null,
     confirmationCount,
-    disputeCount,
+    clearedCount,
     confidence: calculateConfidence(
       row.type,
       row.severity,
       row.last_confirmed_at,
       row.created_at,
       confirmationCount,
-      disputeCount,
+      clearedCount,
     ),
     freshnessSummary: freshnessSummary(
       row.type,
@@ -187,8 +185,8 @@ const reportSelect = `
     r.status,
     r.created_at,
     r.last_confirmed_at,
-    COUNT(c.id) FILTER (WHERE c.vote = 'confirm') AS confirmation_count,
-    COUNT(c.id) FILTER (WHERE c.vote = 'dispute') AS dispute_count
+    COUNT(c.id) FILTER (WHERE c.vote = 'still_there') AS confirmation_count,
+    COUNT(c.id) FILTER (WHERE c.vote = 'cleared') AS cleared_count
   FROM reports r
   LEFT JOIN confirmations c ON c.report_id = r.id
 `;
@@ -229,7 +227,7 @@ export async function listReports(
 
 export async function createReport(
   input: CreateReportInput,
-  deviceToken = LEGACY_DEVICE_TOKEN,
+  deviceToken: string,
 ): Promise<ReportDto> {
   const client = await pool.connect();
   try {
@@ -257,28 +255,22 @@ export async function createReport(
     );
 
     if (duplicate.rows[0]) {
-      const previousVote = await client.query<{ vote: CastVoteInput["vote"] }>(
-        "SELECT vote FROM confirmations WHERE report_id = $1 AND device_id = $2",
-        [duplicate.rows[0].id, deviceId],
-      );
       await client.query(
         // A late report must not replace a vote made after it.
         `INSERT INTO confirmations (id, report_id, device_id, vote, created_at)
-         VALUES ($1, $2, $3, 'confirm', now() - make_interval(secs => $4))
+         VALUES ($1, $2, $3, 'still_there', now() - make_interval(secs => $4))
          ON CONFLICT (report_id, device_id)
-         DO UPDATE SET vote = 'confirm', created_at = EXCLUDED.created_at
+         DO UPDATE SET vote = 'still_there', created_at = EXCLUDED.created_at
          WHERE confirmations.created_at <= EXCLUDED.created_at`,
         [randomUUID(), duplicate.rows[0].id, deviceId, ageSeconds],
       );
-      if (previousVote.rows[0]?.vote !== "confirm") {
-        await client.query(
-          `UPDATE reports
-           SET last_confirmed_at =
-             GREATEST(last_confirmed_at, now() - make_interval(secs => $2))
-           WHERE id = $1`,
-          [duplicate.rows[0].id, ageSeconds],
-        );
-      }
+      await client.query(
+        `UPDATE reports
+         SET last_confirmed_at =
+           GREATEST(last_confirmed_at, now() - make_interval(secs => $2))
+         WHERE id = $1`,
+        [duplicate.rows[0].id, ageSeconds],
+      );
       if (input.photoUrl) {
         await client.query(
           "UPDATE reports SET photo_url = COALESCE(photo_url, $1) WHERE id = $2",
@@ -313,7 +305,7 @@ export async function createReport(
     );
     await client.query(
       `INSERT INTO confirmations (id, report_id, device_id, vote, created_at)
-       VALUES ($1, $2, $3, 'confirm', now() - make_interval(secs => $4))`,
+       VALUES ($1, $2, $3, 'still_there', now() - make_interval(secs => $4))`,
       [randomUUID(), id, deviceId, ageSeconds],
     );
     const created = await client.query<ReportRow>(
@@ -333,14 +325,15 @@ export async function createReport(
 export async function castVote(
   reportId: string,
   input: CastVoteInput,
-  deviceToken = LEGACY_DEVICE_TOKEN,
+  deviceToken: string,
 ): Promise<ReportDto | null> {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const deviceId = await ensureDevice(client, deviceToken);
     const reportRow = await client.query<{ reporter_device_id: string }>(
-      "SELECT reporter_device_id FROM reports WHERE id = $1",
+      // Locked, so that two people clearing it at once count each other.
+      "SELECT reporter_device_id FROM reports WHERE id = $1 FOR UPDATE",
       [reportId],
     );
     if (!reportRow.rows[0]) {
@@ -348,10 +341,6 @@ export async function castVote(
       return null;
     }
 
-    const previousVote = await client.query<{ vote: CastVoteInput["vote"] }>(
-      "SELECT vote FROM confirmations WHERE report_id = $1 AND device_id = $2",
-      [reportId, deviceId],
-    );
     await client.query(
       `INSERT INTO confirmations (id, report_id, device_id, vote)
        VALUES ($1, $2, $3, $4)
@@ -360,22 +349,22 @@ export async function castVote(
       [randomUUID(), reportId, deviceId, input.vote],
     );
 
-    if (input.vote === "confirm" && previousVote.rows[0]?.vote !== "confirm") {
+    if (input.vote === "still_there") {
       await client.query(
         "UPDATE reports SET last_confirmed_at = now() WHERE id = $1",
         [reportId],
       );
-    } else if (input.vote === "resolved") {
+    } else {
       // The original reporter can clear the report alone; anyone else
-      // needs two resolved votes (see docs/PROJECT_PLAN.md Phase 6).
+      // needs two people.
       const isReporter = reportRow.rows[0].reporter_device_id === deviceId;
       let shouldResolve = isReporter;
       if (!shouldResolve) {
-        const resolvedVotes = await client.query<{ count: string }>(
-          "SELECT COUNT(*) AS count FROM confirmations WHERE report_id = $1 AND vote = 'resolved'",
+        const clearedVotes = await client.query<{ count: string }>(
+          "SELECT COUNT(*) AS count FROM confirmations WHERE report_id = $1 AND vote = 'cleared'",
           [reportId],
         );
-        shouldResolve = Number(resolvedVotes.rows[0]?.count ?? 0) >= 2;
+        shouldResolve = Number(clearedVotes.rows[0]?.count ?? 0) >= 2;
       }
       if (shouldResolve) {
         await client.query(
@@ -402,7 +391,7 @@ export async function castVote(
 export async function flagReport(
   reportId: string,
   reason: ReportFlagReason,
-  deviceToken = LEGACY_DEVICE_TOKEN,
+  deviceToken: string,
 ): Promise<boolean> {
   const client = await pool.connect();
   try {
