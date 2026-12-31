@@ -19,8 +19,8 @@ Any alternative solutions or features you've considered.
 
 ## Where does this fit?
 
-Check `docs/PROJECT_PLAN.md` — is this already planned as a "should have"
-or "could have" for a future milestone, or is it genuinely new scope?
+Check the launch scope in `docs/PROJECT_PLAN.md`. Is this part of it, listed as
+out of scope, or new?
 
 ## Additional context
 

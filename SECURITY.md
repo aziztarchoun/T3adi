@@ -29,12 +29,14 @@ depend on maintainer availability.
 
 This application intentionally minimizes personal data collection:
 
-- Anonymous reporting requires only a randomly generated device token,
-  never anything identifying.
-- Optional accounts use Google OAuth; we do not store passwords.
-- Report locations are hazard locations, not user location history.
+- There are no accounts. Sending something only needs a random code created by
+  the browser.
+- A Report stores where the hazard is, not where the person goes afterwards.
+- Error logs leave out IP addresses, device codes and positions.
+
+The app's privacy page lists what is stored and who receives it.
 
 If you believe you've found a way this design is being violated in
-practice (e.g. more data being logged or stored than documented in
-`docs/PROJECT_PLAN.md`), please report it as above — that's exactly the
+practice (e.g. more data being logged or stored than the privacy
+page says), please report it as above — that's exactly the
 kind of issue we want to know about.
