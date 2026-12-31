@@ -26,7 +26,9 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await pool.end();
-  await mainPool.query(`DROP DATABASE ${name} WITH (FORCE)`);
+  // Not WITH (FORCE): the connections above can still be closing, and cutting
+  // one is an error that fails the run. Without it, PostgreSQL waits for them.
+  await mainPool.query(`DROP DATABASE ${name}`);
 });
 
 afterAll(closeDatabase);
