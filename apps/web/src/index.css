@@ -15,7 +15,6 @@
   --color-action-hover: #e5a20a;
   --color-muted: #4b5b68;
   --color-line: #c9d1d6;
-  --sev-safe: #16a34a;
   --sev-attention: #fbb615;
   --sev-danger: #dc2626;
   --sev-blocked: #111827;
@@ -564,10 +563,6 @@ body {
   flex: 0 0 auto;
   border: 2px solid currentColor;
   border-radius: 999px;
-}
-
-.severity-safe {
-  background: var(--sev-safe);
 }
 
 .severity-caution {

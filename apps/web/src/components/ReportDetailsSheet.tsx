@@ -2,7 +2,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   CONFIRMATION_VOTES,
-  type ConfirmationVote,
+  PASSAGE_VEHICLES,
+  type CastVoteInput,
   type ReportDto,
 } from "@road-safety-map/shared";
 import { castReportVote, flagReport, getPhotoFullUrl } from "../api/reports";
@@ -48,11 +49,18 @@ function formatReportAge(
 }
 
 const severityColor: Record<ReportDto["severity"], string> = {
-  safe: "#15803D",
   caution: "#B45309",
   dangerous: "#B91C1C",
   blocked: "#0F283C",
 };
+
+function answerClass(selected: boolean) {
+  return `min-h-[52px] rounded-[14px] px-2 py-1.5 text-[15.5px] font-bold leading-snug transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60 ${
+    selected
+      ? "border-2 border-[#0F283C] bg-[#FFF4D6] text-[#0F283C]"
+      : "border border-[#8795A0] bg-white text-[#0F283C] hover:border-[#0F283C]"
+  }`;
+}
 
 export default function ReportDetailsSheet({
   report,
@@ -62,19 +70,23 @@ export default function ReportDetailsSheet({
   onUpdated,
   onToast,
 }: ReportDetailsSheetProps) {
-  const [selectedVote, setSelectedVote] = useState<ConfirmationVote | null>(
-    null,
-  );
+  const [selectedVote, setSelectedVote] = useState<
+    CastVoteInput["vote"] | null
+  >(null);
+  const [vehicle, setVehicle] = useState<CastVoteInput["vehicle"]>();
   const [enlargedPhoto, setEnlargedPhoto] = useState<string | null>(null);
   const queryClient = useQueryClient();
 
   const voteMutation = useMutation({
-    mutationFn: (vote: ConfirmationVote) => castReportVote(report.id, { vote }),
-    onSuccess: (updatedReport, vote) => {
+    mutationFn: (answer: CastVoteInput) => castReportVote(report.id, answer),
+    onSuccess: (updatedReport, answer) => {
       onUpdated(updatedReport);
-      setSelectedVote(vote);
+      setSelectedVote(answer.vote);
+      setVehicle(answer.vehicle);
       void queryClient.invalidateQueries({ queryKey: ["reports"] });
-      onToast("vote-success");
+      // The message would cover the question about the vehicle, which already
+      // shows that the passage was saved.
+      if (answer.vote !== "passage" || answer.vehicle) onToast("vote-success");
     },
     onError: () => onToast("error"),
   });
@@ -92,16 +104,6 @@ export default function ReportDetailsSheet({
     language,
     copy.recentReport,
   );
-
-  function voteClass(vote: ConfirmationVote) {
-    if (selectedVote === vote) {
-      return "border-2 border-[#0F283C] bg-[#FFF4D6] text-[#0F283C]";
-    }
-    if (vote === "still_there" && selectedVote === null) {
-      return "border border-[#0F283C] bg-[#0F283C] text-white";
-    }
-    return "border border-[#8795A0] bg-white text-[#0F283C] hover:border-[#0F283C]";
-  }
 
   return (
     <>
@@ -177,6 +179,22 @@ export default function ReportDetailsSheet({
               {copy.voteLabel.cleared}: {report.clearedCount}.{" "}
               {copy.confidenceHelp}
             </p>
+            {report.lastPassage && (
+              <p className="text-[15px] font-medium leading-snug text-[#0F283C]">
+                {copy.passageCount}: {report.passageCount} ·{" "}
+                {copy.passageLatest.replace(
+                  "{age}",
+                  formatReportAge(
+                    report.lastPassage.at,
+                    null,
+                    language,
+                    copy.recentReport,
+                  ),
+                )}
+                {report.lastPassage.vehicle &&
+                  ` · ${copy.vehicleLabel[report.lastPassage.vehicle]}`}
+              </p>
+            )}
           </div>
 
           {/* Photo (if present) */}
@@ -228,13 +246,56 @@ export default function ReportDetailsSheet({
                   key={vote}
                   type="button"
                   disabled={voteMutation.isPending}
-                  onClick={() => voteMutation.mutate(vote)}
+                  onClick={() => voteMutation.mutate({ vote })}
                   aria-pressed={selectedVote === vote}
-                  className={`min-h-[52px] rounded-[14px] px-2 py-1.5 text-[15.5px] font-bold leading-snug transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60 ${voteClass(vote)}`}
+                  className={answerClass(selectedVote === vote)}
                 >
                   {copy.voteLabel[vote]}
                 </button>
               ))}
+              <button
+                type="button"
+                disabled={voteMutation.isPending}
+                onClick={() => voteMutation.mutate({ vote: "passage" })}
+                aria-pressed={selectedVote === "passage"}
+                className={`col-span-2 ${answerClass(selectedVote === "passage")}`}
+              >
+                {copy.passage}
+              </button>
+            </div>
+
+            <div role="status">
+              {selectedVote === "passage" && (
+                <div
+                  role="group"
+                  aria-labelledby="passage-vehicle"
+                  className="grid grid-cols-2 gap-2.5"
+                >
+                  <p
+                    id="passage-vehicle"
+                    className="col-span-2 text-[15px] leading-snug text-[#0F283C]"
+                  >
+                    {copy.passageVehiclePrompt}
+                  </p>
+                  {PASSAGE_VEHICLES.map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      disabled={voteMutation.isPending}
+                      onClick={() =>
+                        voteMutation.mutate({
+                          vote: "passage",
+                          vehicle: option,
+                        })
+                      }
+                      aria-pressed={vehicle === option}
+                      className={answerClass(vehicle === option)}
+                    >
+                      {copy.vehicleLabel[option]}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <button

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type ReportDto,
+  REPORT_SEVERITIES,
   type ReportSeverity,
   type ReportType,
 } from "@road-safety-map/shared";
@@ -681,42 +682,17 @@ export default function MapPage() {
               aria-label={copy.severity}
             >
               <div className="map-legend-items">
-                <span>
-                  <img
-                    src={`${WEB_BASE_URL}assets/markers/safe-other.png`}
-                    alt=""
-                    aria-hidden="true"
-                    className="map-legend-marker"
-                  />
-                  {copy.severityLabel.safe}
-                </span>
-                <span>
-                  <img
-                    src={`${WEB_BASE_URL}assets/markers/caution-other.png`}
-                    alt=""
-                    aria-hidden="true"
-                    className="map-legend-marker"
-                  />
-                  {copy.severityLabel.caution}
-                </span>
-                <span>
-                  <img
-                    src={`${WEB_BASE_URL}assets/markers/dangerous-other.png`}
-                    alt=""
-                    aria-hidden="true"
-                    className="map-legend-marker"
-                  />
-                  {copy.severityLabel.dangerous}
-                </span>
-                <span>
-                  <img
-                    src={`${WEB_BASE_URL}assets/markers/blocked-other.png`}
-                    alt=""
-                    aria-hidden="true"
-                    className="map-legend-marker"
-                  />
-                  {copy.severityLabel.blocked}
-                </span>
+                {REPORT_SEVERITIES.map((severity) => (
+                  <span key={severity}>
+                    <img
+                      src={`${WEB_BASE_URL}assets/markers/${severity}-other.png`}
+                      alt=""
+                      aria-hidden="true"
+                      className="map-legend-marker"
+                    />
+                    {copy.severityLabel[severity]}
+                  </span>
+                ))}
               </div>
               <p className="mt-1.5 text-center text-xs leading-tight text-[#4B5B68]">
                 {copy.disclaimer}

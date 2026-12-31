@@ -62,7 +62,9 @@ describe("migrations", () => {
   });
 
   it("upgrades a database from before migrations were recorded", async () => {
-    await runMigrations(pool);
+    await withMigrationsBefore(7, async (directory) => {
+      await runMigrations(pool, directory);
+    });
     await addSampleReports(pool);
     await pool.query("DROP TABLE schema_migrations");
 
@@ -89,33 +91,51 @@ describe("migrations", () => {
   });
 });
 
-describe("007_two_votes", () => {
-  it("drops old disputes and keeps the reports and other votes", async () => {
-    const directory = await mkdtemp(path.join(tmpdir(), "t3adi-migrations-"));
-    try {
-      await cp(
-        fileURLToPath(new URL("./migrations", import.meta.url)),
-        directory,
-        {
-          recursive: true,
-          filter: (source) => !/[/\\]0(0[7-9]|[1-9])/.test(source),
+/** Runs `work` with only the migrations released before `number`. */
+async function withMigrationsBefore(
+  number: number,
+  work: (directory: string) => Promise<void>,
+) {
+  const directory = await mkdtemp(path.join(tmpdir(), "t3adi-migrations-"));
+  try {
+    await cp(
+      fileURLToPath(new URL("./migrations", import.meta.url)),
+      directory,
+      {
+        recursive: true,
+        filter: (source) => {
+          const file = /^(\d{3})_.*\.sql$/.exec(path.basename(source));
+          return !file || Number(file[1]) < number;
         },
-      );
+      },
+    );
+    await work(directory);
+  } finally {
+    await rm(directory, { recursive: true });
+  }
+}
+
+async function addVote(reportId: string, vote: string) {
+  const id = randomUUID();
+  await pool.query("INSERT INTO devices (id, device_token) VALUES ($1, $2)", [
+    id,
+    id,
+  ]);
+  await pool.query(
+    `INSERT INTO confirmations (id, report_id, device_id, vote)
+     VALUES ($1, $2, $1, $3)`,
+    [id, reportId, vote],
+  );
+}
+
+describe("upgrading a database with reports", () => {
+  it("007 drops old disputes and keeps the reports and other votes", async () => {
+    await withMigrationsBefore(7, async (directory) => {
       await runMigrations(pool, directory);
       await addSampleReports(pool);
       const before = await pool.query("SELECT * FROM reports ORDER BY id");
-      const votes = ["confirm", "dispute", "dispute", "resolved"];
-      for (const vote of votes) {
-        const id = randomUUID();
-        await pool.query(
-          "INSERT INTO devices (id, device_token) VALUES ($1, $2)",
-          [id, id],
-        );
-        await pool.query(
-          `INSERT INTO confirmations (id, report_id, device_id, vote)
-           VALUES ($1, $2, $1, $3)`,
-          [id, before.rows[0].id, vote],
-        );
+      for (const vote of ["confirm", "dispute", "dispute", "resolved"]) {
+        await addVote(before.rows[0].id, vote);
       }
 
       expect(await runMigrations(pool)).toContain("007_two_votes.sql");
@@ -129,9 +149,34 @@ describe("007_two_votes", () => {
         "cleared",
         "still_there",
       ]);
-    } finally {
-      await rm(directory, { recursive: true });
-    }
+    });
+  });
+
+  it("008 removes passable reports and keeps the others with their votes", async () => {
+    await withMigrationsBefore(8, async (directory) => {
+      await runMigrations(pool, directory);
+      await addSampleReports(pool);
+      const { rows } = await pool.query<{ id: string }>(
+        "SELECT id FROM reports ORDER BY id",
+      );
+      const [passable, other] = rows.map(({ id }) => id);
+      await pool.query("UPDATE reports SET severity = 'safe' WHERE id = $1", [
+        passable,
+      ]);
+      await addVote(passable, "still_there");
+      await addVote(other, "cleared");
+
+      expect(await runMigrations(pool)).toEqual(["008_passages.sql"]);
+
+      const reports = await pool.query("SELECT id FROM reports");
+      expect(reports.rows).toEqual([{ id: other }]);
+      const votes = await pool.query(
+        "SELECT report_id, vote, vehicle FROM confirmations",
+      );
+      expect(votes.rows).toEqual([
+        { report_id: other, vote: "cleared", vehicle: null },
+      ]);
+    });
   });
 });
 

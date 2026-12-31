@@ -54,7 +54,6 @@ describe("hazards ahead", () => {
       report("far", 36.08),
       report("near", 36.02),
       report("parallel-road", 36.03, { lng: 10.002 }),
-      report("passable", 36.04, { severity: "safe" }),
       report("resolved", 36.04, { status: "resolved" }),
       report("disputed", 36.04, { confidence: 0 }),
     ]);

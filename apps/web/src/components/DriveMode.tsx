@@ -51,7 +51,6 @@ interface DriveModeProps {
 
 // Only a hazard fills the panel with colour, so colour always means "look".
 const warningStyle: Record<ReportDto["severity"], string> = {
-  safe: "border-2 border-white bg-[#0F283C] text-white",
   caution: "border-2 border-white bg-[#FBB615] text-[#0F283C]",
   dangerous: "border-2 border-white bg-[#DC2626] text-white",
   // Near-black is quiet on its own; the thick frame makes it the loudest.

@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 import type {
   CastVoteInput,
   CreateReportInput,
+  PassageVehicle,
   ReportFlagReason,
   ReportDto,
   ReportStatus,
@@ -22,7 +23,6 @@ const FRESHNESS_WINDOWS_HOURS: Record<
 };
 
 const SEVERITY_WEIGHT: Record<ReportDto["severity"], number> = {
-  safe: 0.4,
   caution: 0.6,
   dangerous: 0.8,
   blocked: 1.0,
@@ -45,12 +45,19 @@ export function calculateConfidence(
   createdAt: Date,
   confirmationCount: number,
   clearedCount: number,
+  passageCount: number,
   now = Date.now(),
 ): number {
   const freshness = getReportFreshness(type, lastConfirmedAt, createdAt, now);
   if (freshness.recencyFactor <= 0) return 0;
   const netWeightedVotes = confirmationCount - clearedCount;
-  const trustFactor = Math.min(1, Math.max(0, 0.6 + 0.2 * netWeightedVotes));
+  const votedTrust = Math.min(1, Math.max(0, 0.6 + 0.2 * netWeightedVotes));
+  // Passages make a report less sure, but can't silence it: one truck, or
+  // several, doesn't mean a small car can pass.
+  const trustFactor = Math.max(
+    Math.min(votedTrust, 0.4),
+    votedTrust - 0.2 * passageCount,
+  );
   return Math.round(
     SEVERITY_WEIGHT[severity] * freshness.recencyFactor * trustFactor * 100,
   );
@@ -81,6 +88,9 @@ type ReportRow = {
   last_confirmed_at: Date | null;
   confirmation_count: string;
   cleared_count: string;
+  passage_count: string;
+  last_passage_at: Date | null;
+  last_passage_vehicle: PassageVehicle | null;
 };
 
 export function getReportFreshness(
@@ -125,6 +135,7 @@ function freshnessSummary(
 function toReportDto(row: ReportRow): ReportDto {
   const confirmationCount = Number(row.confirmation_count);
   const clearedCount = Number(row.cleared_count);
+  const passageCount = Number(row.passage_count);
   const freshness = getReportFreshness(
     row.type,
     row.last_confirmed_at,
@@ -146,6 +157,11 @@ function toReportDto(row: ReportRow): ReportDto {
     lastConfirmedAt: row.last_confirmed_at?.toISOString() ?? null,
     confirmationCount,
     clearedCount,
+    passageCount,
+    lastPassage: row.last_passage_at && {
+      at: row.last_passage_at.toISOString(),
+      vehicle: row.last_passage_vehicle,
+    },
     confidence: calculateConfidence(
       row.type,
       row.severity,
@@ -153,6 +169,7 @@ function toReportDto(row: ReportRow): ReportDto {
       row.created_at,
       confirmationCount,
       clearedCount,
+      passageCount,
     ),
     freshnessSummary: freshnessSummary(
       row.type,
@@ -186,7 +203,11 @@ const reportSelect = `
     r.created_at,
     r.last_confirmed_at,
     COUNT(c.id) FILTER (WHERE c.vote = 'still_there') AS confirmation_count,
-    COUNT(c.id) FILTER (WHERE c.vote = 'cleared') AS cleared_count
+    COUNT(c.id) FILTER (WHERE c.vote = 'cleared') AS cleared_count,
+    COUNT(c.id) FILTER (WHERE c.vote = 'passage') AS passage_count,
+    MAX(c.created_at) FILTER (WHERE c.vote = 'passage') AS last_passage_at,
+    (ARRAY_AGG(c.vehicle ORDER BY c.created_at DESC)
+      FILTER (WHERE c.vote = 'passage'))[1] AS last_passage_vehicle
   FROM reports r
   LEFT JOIN confirmations c ON c.report_id = r.id
 `;
@@ -260,7 +281,8 @@ export async function createReport(
         `INSERT INTO confirmations (id, report_id, device_id, vote, created_at)
          VALUES ($1, $2, $3, 'still_there', now() - make_interval(secs => $4))
          ON CONFLICT (report_id, device_id)
-         DO UPDATE SET vote = 'still_there', created_at = EXCLUDED.created_at
+         DO UPDATE SET vote = 'still_there', vehicle = NULL,
+           created_at = EXCLUDED.created_at
          WHERE confirmations.created_at <= EXCLUDED.created_at`,
         [randomUUID(), duplicate.rows[0].id, deviceId, ageSeconds],
       );
@@ -342,11 +364,12 @@ export async function castVote(
     }
 
     await client.query(
-      `INSERT INTO confirmations (id, report_id, device_id, vote)
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO confirmations (id, report_id, device_id, vote, vehicle)
+       VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (report_id, device_id)
-       DO UPDATE SET vote = EXCLUDED.vote, created_at = now()`,
-      [randomUUID(), reportId, deviceId, input.vote],
+       DO UPDATE SET vote = EXCLUDED.vote, vehicle = EXCLUDED.vehicle,
+         created_at = now()`,
+      [randomUUID(), reportId, deviceId, input.vote, input.vehicle ?? null],
     );
 
     if (input.vote === "still_there") {
@@ -354,7 +377,7 @@ export async function castVote(
         "UPDATE reports SET last_confirmed_at = now() WHERE id = $1",
         [reportId],
       );
-    } else {
+    } else if (input.vote === "cleared") {
       // The original reporter can clear the report alone; anyone else
       // needs two people.
       const isReporter = reportRow.rows[0].reporter_device_id === deviceId;

@@ -166,7 +166,7 @@ Keep the height of the yellow dot free on every side.
 
 ### Forbidden Phrases
 
-- "Safe road" (or طريق آمن: we can't guarantee it. Say "reported passable")
+- "Safe road" (or طريق آمن: we can't guarantee it. Say "someone got through")
 - "Official data" (it comes from users)
 - "Real-time" (reports can be old. Show their age)
 - "Thousands of users" (or any number we can't prove)

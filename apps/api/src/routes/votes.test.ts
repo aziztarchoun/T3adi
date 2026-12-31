@@ -2,19 +2,24 @@ import { randomUUID } from "node:crypto";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { ReportDto } from "@road-safety-map/shared";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../index.js";
 
 let server: Server;
 let baseUrl: string;
 
 beforeAll(async () => {
+  // Every request here comes from one address; the limit has its own test.
+  vi.stubEnv("RATE_LIMIT_MAX_WRITES", "1000");
   server = createApp().listen(0) as Server;
   await new Promise((resolve) => server.once("listening", resolve));
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 
-afterAll(() => new Promise((resolve) => server.close(resolve)));
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await new Promise((resolve) => server.close(resolve));
+});
 
 function post(path: string, body: unknown, device?: string) {
   return fetch(`${baseUrl}/api/reports${path}`, {
@@ -44,8 +49,17 @@ async function report(device: string, extra: Record<string, unknown> = {}) {
   return (await response.json()) as ReportDto;
 }
 
-async function vote(id: string, answer: string, device: string) {
-  const response = await post(`/${id}/confirmations`, { vote: answer }, device);
+async function vote(
+  id: string,
+  answer: string,
+  device: string,
+  vehicle?: string,
+) {
+  const response = await post(
+    `/${id}/confirmations`,
+    { vote: answer, vehicle },
+    device,
+  );
   expect(response.status).toBe(200);
   return (await response.json()) as ReportDto;
 }
@@ -122,6 +136,112 @@ describe("votes", () => {
       expect(response.status).toBe(400);
     },
   );
+});
+
+describe("passages", () => {
+  it("shows how many got through, and the time and vehicle of the latest", async () => {
+    const created = await report("reporter");
+    expect(created).toMatchObject({ passageCount: 0, lastPassage: null });
+
+    await vote(created.id, "passage", "first", "high_vehicle");
+    const updated = await vote(created.id, "passage", "second", "car");
+
+    expect(updated.passageCount).toBe(2);
+    expect(updated.lastPassage?.vehicle).toBe("car");
+    const age = Date.now() - new Date(updated.lastPassage?.at ?? 0).getTime();
+    expect(age).toBeLessThan(60_000);
+  });
+
+  it("can be recorded without a vehicle, which can be added after", async () => {
+    const { id } = await report("reporter");
+
+    const oneTap = await vote(id, "passage", "driver");
+    expect(oneTap).toMatchObject({
+      passageCount: 1,
+      lastPassage: { vehicle: null },
+    });
+
+    const withVehicle = await vote(id, "passage", "driver", "car");
+    expect(withVehicle).toMatchObject({
+      passageCount: 1,
+      lastPassage: { vehicle: "car" },
+    });
+  });
+
+  it("replaces the person's earlier answer, and is replaced by a later one", async () => {
+    const { id } = await report("reporter");
+    await vote(id, "cleared", "driver");
+
+    expect(await vote(id, "passage", "driver", "car")).toMatchObject({
+      clearedCount: 0,
+      passageCount: 1,
+    });
+    expect(await vote(id, "still_there", "driver")).toMatchObject({
+      confirmationCount: 2,
+      passageCount: 0,
+      lastPassage: null,
+    });
+  });
+
+  it("is replaced when the person reports the hazard again", async () => {
+    const place = { lat: 30.1 + Math.random() * 0.3, lng: 9.7 };
+    const { id } = await report("reporter", place);
+    await vote(id, "passage", "driver", "car");
+
+    expect(await report("driver", place)).toMatchObject({
+      id,
+      confirmationCount: 2,
+      passageCount: 0,
+    });
+  });
+
+  it("lowers confidence but never removes the report or its warning", async () => {
+    const created = await report("reporter");
+    const first = await vote(created.id, "passage", "driver-0");
+    expect(first.confidence).toBeLessThan(created.confidence);
+
+    for (let driver = 1; driver < 8; driver += 1) {
+      await vote(created.id, "passage", `driver-${driver}`);
+    }
+    const last = await vote(created.id, "passage", "reporter");
+
+    expect(last).toMatchObject({ status: "active", passageCount: 9 });
+    expect(last.confidence).toBeGreaterThan(0);
+    const { lat, lng } = created;
+    const listed = await fetch(
+      `${baseUrl}/api/reports?south=${lat - 0.01}&north=${lat + 0.01}&west=${lng - 0.01}&east=${lng + 0.01}`,
+    );
+    const ids = ((await listed.json()) as ReportDto[]).map(({ id }) => id);
+    expect(ids).toContain(created.id);
+  });
+
+  it("does not make a report look newer", async () => {
+    const created = await report("reporter", { ageSeconds: 3_600 });
+    const updated = await vote(created.id, "passage", "driver");
+
+    expect(updated.lastConfirmedAt).toBe(created.lastConfirmedAt);
+  });
+
+  it.each([
+    { vote: "passage", vehicle: "bicycle" },
+    { vote: "still_there", vehicle: "car" },
+    { vote: "cleared", vehicle: "car" },
+  ])("refuses $vote with $vehicle", async (answer) => {
+    const { id } = await report("reporter");
+    const response = await post(`/${id}/confirmations`, answer, "driver");
+    expect(response.status).toBe(400);
+  });
+});
+
+describe("severity", () => {
+  it("no longer accepts a passable report", async () => {
+    const response = await post(
+      "",
+      { lat: 33, lng: 9, type: "flooding", severity: "safe" },
+      "reporter",
+    );
+    expect(response.status).toBe(400);
+  });
 });
 
 describe("device identity", () => {

@@ -129,12 +129,22 @@ describe("reports API", () => {
       now,
       1,
       0,
+      0,
       now.getTime(),
     );
     expect(freshBlocked).toBe(80);
     // A "cleared" vote lowers trust and the score.
     expect(
-      calculateConfidence("blocked", "blocked", now, now, 1, 1, now.getTime()),
+      calculateConfidence(
+        "blocked",
+        "blocked",
+        now,
+        now,
+        1,
+        1,
+        0,
+        now.getTime(),
+      ),
     ).toBe(60);
     // Older reports decay.
     expect(
@@ -145,6 +155,7 @@ describe("reports API", () => {
         now,
         2,
         0,
+        0,
         now.getTime() + 4 * 60 * 60 * 1000,
       ),
     ).toBeLessThan(
@@ -154,6 +165,7 @@ describe("reports API", () => {
         now,
         now,
         2,
+        0,
         0,
         now.getTime(),
       ),
