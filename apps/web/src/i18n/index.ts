@@ -151,6 +151,138 @@ export const translations = {
       "تعدي؟ هي خريطة مجتمعية مفتوحة المصدر لتحديد ظروف الطرق الخطيرة وتبدأ في تونس.",
     communityNotice:
       "البلاغات مقدمة من المستخدمين ولا تعتبر مصدرًا رسميًا لحالة الطرق.",
+    privacy: {
+      title: "الخصوصية",
+      backToMap: "الرجوع إلى الخريطة",
+      intro:
+        "تعدي؟ بلا حسابات، بلا إعلانات وبلا تتبّع للزوار. لا نطلب أبدًا اسمك أو رقم هاتفك أو بريدك الإلكتروني. هذا ما يحفظه التطبيق ومن تصله البيانات.",
+      sections: [
+        {
+          title: "معرّفك",
+          items: [
+            [
+              "ما هو؟",
+              "رمز عشوائي ينشئه متصفحك أول مرة ترسل فيها بلاغًا أو إجابة أو تبليغًا عن بلاغ كاذب أو مسيء. يُرسل مع كل واحد منها.",
+            ],
+            [
+              "ما فائدته؟",
+              "حتى نحسب كل شخص مرة واحدة ونحدّ من الإساءة. لا يقول شيئًا عنك أو عن هاتفك، لكنه يربط بين كل ما ترسله. المستخدمون الآخرون لا يرونه.",
+            ],
+            [
+              "كيف تحذفه؟",
+              "امسح بيانات هذا الموقع الإلكتروني في متصفحك. يختفي الرمز من هاتفك، لكن ما أرسلته من قبل يبقى على خادمنا.",
+            ],
+          ],
+        },
+        {
+          title: "ما يحفظه خادمنا",
+          items: [
+            [
+              "البلاغ",
+              "مكانه ونوعه وخطورته ووقته، مع معرّفك. المكان هو موقع هاتفك عندما تبلّغ.",
+            ],
+            [
+              "الإجابة",
+              "«ما زال موجودًا» أو «زال الخطر» أو «نجّمت نتعدّى»، ونوع الكرهبة إذا اخترته، والوقت، مع معرّفك.",
+            ],
+            ["التبليغ عن بلاغ كاذب أو مسيء", "السبب والوقت، مع معرّفك."],
+            [
+              "ما يراه الجميع",
+              "البلاغات وأوقاتها وعدد الإجابات، ومتى تعدّى آخر شخص وبأي نوع كرهبة.",
+            ],
+            [
+              "كم من الوقت؟",
+              "البلاغات القديمة تختفي من الخريطة لكنها تبقى في قاعدة بياناتنا. لا يُحذف منها شيء تلقائيًا. كل ليلة تُرسل نسخة مشفّرة إلى خدمة تخزين خارجية. نحتفظ بـ14 نسخة يومية و8 نسخ أسبوعية.",
+            ],
+          ],
+        },
+        {
+          title: "ما يبقى على هاتفك",
+          intro: "مسح بيانات هذا الموقع الإلكتروني يحذف كل هذا.",
+          items: [
+            ["آخر موقع لك", "حتى تُفتح الخريطة هناك في المرة القادمة."],
+            ["أماكنك الأخيرة", "آخر 6 أماكن اخترتها في البحث."],
+            [
+              "لاستعمال التطبيق دون اتصال",
+              "آخر البلاغات التي تم تحميلها وأجزاء من الخريطة.",
+            ],
+            [
+              "البلاغات دون اتصال",
+              "تنتظر على هاتفك وتُرسل عندما يعود الاتصال.",
+            ],
+            ["إعداداتك", "لغتك مثلًا."],
+          ],
+        },
+        {
+          title: "متى يُرسل موقعك؟",
+          intro:
+            "فقط إذا سمحت بالموقع. عندها يتابع التطبيق موقعك ما دام مفتوحًا، لكنه لا يرسله إلا في هذه الحالات:",
+          items: [
+            ["عندما ترسل بلاغًا", "موقعك الدقيق."],
+            [
+              "عندما تطلب مسارًا من مكانك",
+              "موقعك الدقيق. أثناء السياقة مع التنبيهات، يُرسل من جديد إذا خرجت عن الطريق.",
+            ],
+            [
+              "عندما تبحث عن مكان",
+              "موقعك مقرّبًا إلى حوالي 1 كم، حتى تظهر الأماكن القريبة أولًا. دون السماح بالموقع، نرسل وسط الخريطة.",
+            ],
+            [
+              "عندما تنظر إلى الخريطة",
+              "تُفتح وأنت في وسطها، أو على آخر موقع لك. تصل المنطقة المعروضة إلى خادمنا وإلى خدمة الخريطة، ويمكن أن تدلّ على مكانك. نفس الشيء أثناء السياقة.",
+            ],
+            [
+              "ما نحتفظ به",
+              "موقع بلاغاتك. عمليات البحث والمسارات والمناطق المعروضة لا تُحفظ في قاعدة بياناتنا.",
+            ],
+          ],
+        },
+        {
+          title: "من تصله البيانات أيضًا؟",
+          intro:
+            "البحث والمسارات تمرّ عبر خادمنا. لا يصل عنوان IP الخاص بك ولا معرّفك إلى Photon وOpenRouteService.",
+          items: [
+            [
+              "الخريطة: MapTiler أو OpenFreeMap",
+              "المنطقة التي تنظر إليها وعنوان IP الخاص بك.",
+            ],
+            ["الخطوط: Google Fonts", "عنوان IP الخاص بك."],
+            [
+              "البحث: Photon (komoot) أو OpenRouteService (HeiGIT)",
+              "ما تكتبه، والموقع المقرّب، والنقطة الدقيقة عندما تضغط على الخريطة.",
+            ],
+            ["المسارات: OpenRouteService (HeiGIT)", "نقطة الانطلاق والوجهة."],
+            [
+              "Google Maps",
+              "المسار وعنوان IP الخاص بك، فقط إذا ضغطت على «فتح في Google Maps». إذا لصقت رابط Google Maps، قد يفتحه خادمنا بدلًا منك، دون عنوان IP الخاص بك.",
+            ],
+          ],
+        },
+        {
+          title: "عنوان IP الخاص بك",
+          items: [
+            [
+              "عندما تستعمل التطبيق",
+              "يصل إلى خادمنا، مثل أي موقع إلكتروني. لا نحتفظ بسجل للزيارات، والعنوان غير موجود في قاعدة بياناتنا.",
+            ],
+            [
+              "عندما ترسل شيئًا",
+              "تبقى صيغة مرمّزة منه في ذاكرة الخادم للحدّ من الإساءة، إلى أن يُعاد تشغيله.",
+            ],
+            [
+              "عندما يحدث خلل في خادمنا",
+              "يحتفظ سجل الأخطاء بالوقت وبالجزء المطلوب من الخدمة وبالخطأ. لا يحتفظ بعنوان IP الخاص بك ولا بمعرّفك ولا بموقعك.",
+            ],
+          ],
+        },
+      ],
+      contactTitle: "أسئلة",
+      contactText:
+        "اطرحها على صفحة GitHub العامة للمشروع. تحتاج إلى حساب GitHub.",
+      contactWarning:
+        "كل الناس يمكنهم قراءة ما تكتبه هناك. لا تكتب معلومات خاصة، مثل اسمك أو رقم هاتفك أو عنوانك. إذا كان الموضوع خاصًا، قل فقط إنك تريد الحديث على انفراد.",
+      contactAction: "اطرح سؤالًا على GitHub",
+    },
     type: {
       flooding: "فيضان",
       pothole: "ثقوب",
@@ -380,6 +512,147 @@ export const translations = {
       "T3adi? est une carte communautaire open source des conditions routières dangereuses, lancée en Tunisie.",
     communityNotice:
       "Les signalements viennent des utilisateurs et ne sont pas une source officielle.",
+    privacy: {
+      title: "Confidentialité",
+      backToMap: "Retour à la carte",
+      intro:
+        "T3adi n'a ni comptes, ni publicité, ni suivi des visiteurs. Nous ne demandons jamais votre nom, votre téléphone ou votre e-mail. Voici ce que l'application enregistre et qui le reçoit.",
+      sections: [
+        {
+          title: "Votre identifiant",
+          items: [
+            [
+              "Ce que c'est",
+              "Un code aléatoire que votre navigateur crée la première fois que vous envoyez un signalement, une réponse ou une alerte sur un contenu faux ou abusif. Il accompagne chacun de ces envois.",
+            ],
+            [
+              "À quoi il sert",
+              "À compter chaque personne une seule fois et à limiter les abus. Il ne dit rien de vous ni de votre téléphone, mais il relie vos envois entre eux. Les autres utilisateurs ne le voient pas.",
+            ],
+            [
+              "Comment le supprimer",
+              "Effacez les données de ce site dans votre navigateur. Le code disparaît de votre téléphone, mais ce que vous avez déjà envoyé reste sur notre serveur.",
+            ],
+          ],
+        },
+        {
+          title: "Ce que notre serveur enregistre",
+          items: [
+            [
+              "Un signalement",
+              "Son lieu, son type, sa gravité et son heure, avec votre identifiant. Le lieu est la position de votre téléphone au moment où vous le faites.",
+            ],
+            [
+              "Une réponse",
+              "« Toujours présent », « C'est dégagé » ou « J'ai réussi à passer », le véhicule si vous le précisez, et l'heure, avec votre identifiant.",
+            ],
+            [
+              "Un contenu faux ou abusif",
+              "La raison et l'heure, avec votre identifiant.",
+            ],
+            [
+              "Ce que tout le monde voit",
+              "Les signalements, leurs heures, le nombre de réponses, et quand et avec quel véhicule la dernière personne est passée.",
+            ],
+            [
+              "Pendant combien de temps",
+              "Les anciens signalements quittent la carte mais restent dans notre base de données. Rien n'y est supprimé automatiquement. Chaque nuit, une copie chiffrée part vers un service de stockage externe. Nous gardons 14 copies quotidiennes et 8 hebdomadaires.",
+            ],
+          ],
+        },
+        {
+          title: "Ce qui reste sur votre téléphone",
+          intro: "Effacer les données de ce site supprime tout cela.",
+          items: [
+            [
+              "Votre dernière position",
+              "Pour y ouvrir la carte la prochaine fois.",
+            ],
+            ["Vos lieux récents", "Les 6 derniers choisis dans la recherche."],
+            [
+              "De quoi utiliser l'application hors ligne",
+              "Les derniers signalements chargés et des parties de la carte.",
+            ],
+            [
+              "Les signalements faits hors ligne",
+              "Ils attendent sur votre téléphone et partent au retour de la connexion.",
+            ],
+            ["Vos réglages", "Votre langue, par exemple."],
+          ],
+        },
+        {
+          title: "Quand votre position est envoyée",
+          intro:
+            "Seulement si vous autorisez la localisation. L'application suit alors votre position tant qu'elle est ouverte, mais ne l'envoie que dans ces cas :",
+          items: [
+            ["Vous faites un signalement", "Votre position exacte."],
+            [
+              "Vous demandez un itinéraire depuis votre position",
+              "Votre position exacte. En mode conduite, elle est renvoyée si vous quittez l'itinéraire.",
+            ],
+            [
+              "Vous cherchez un lieu",
+              "Votre position arrondie à environ 1 km, pour montrer d'abord les lieux proches. Sans localisation, nous envoyons le centre de la carte.",
+            ],
+            [
+              "Vous regardez la carte",
+              "Elle s'ouvre centrée sur vous ou sur votre dernière position. Notre serveur et le service de carte reçoivent la zone affichée, et peuvent donc savoir où vous êtes. C'est pareil en mode conduite.",
+            ],
+            [
+              "Ce que nous en gardons",
+              "La position de vos signalements. Les recherches, les itinéraires et les zones affichées ne sont pas enregistrés dans notre base de données.",
+            ],
+          ],
+        },
+        {
+          title: "Qui d'autre reçoit des données",
+          intro:
+            "Les recherches et les itinéraires passent par notre serveur. Photon et OpenRouteService ne reçoivent ni votre adresse IP ni votre identifiant.",
+          items: [
+            [
+              "Carte : MapTiler ou OpenFreeMap",
+              "La zone que vous regardez et votre adresse IP.",
+            ],
+            ["Polices : Google Fonts", "Votre adresse IP."],
+            [
+              "Recherche : Photon (komoot) ou OpenRouteService (HeiGIT)",
+              "Ce que vous tapez, la position arrondie, et le point exact quand vous touchez la carte.",
+            ],
+            [
+              "Itinéraires : OpenRouteService (HeiGIT)",
+              "Le départ et la destination.",
+            ],
+            [
+              "Google Maps",
+              "L'itinéraire et votre adresse IP, seulement si vous touchez « Ouvrir dans Google Maps ». Si vous collez un lien Google Maps, notre serveur peut l'ouvrir pour vous, sans votre adresse IP.",
+            ],
+          ],
+        },
+        {
+          title: "Votre adresse IP",
+          items: [
+            [
+              "Quand vous utilisez l'application",
+              "Notre serveur la reçoit, comme tout site web. Nous ne gardons pas de journal des visites, et elle n'est pas dans notre base de données.",
+            ],
+            [
+              "Quand vous envoyez quelque chose",
+              "Une forme codée de l'adresse reste dans la mémoire du serveur pour limiter les abus, jusqu'à son redémarrage.",
+            ],
+            [
+              "Quand notre serveur a un problème",
+              "Son journal d'erreurs garde l'heure, la partie du service demandée et l'erreur. Il ne garde ni votre adresse IP, ni votre identifiant, ni votre position.",
+            ],
+          ],
+        },
+      ],
+      contactTitle: "Questions",
+      contactText:
+        "Posez-les sur la page GitHub publique du projet. Il faut un compte GitHub.",
+      contactWarning:
+        "Tout le monde peut lire ce que vous y écrivez. N'y mettez rien de privé, comme votre nom, votre téléphone ou votre adresse. Si le sujet est privé, dites seulement que vous voulez en parler en privé.",
+      contactAction: "Poser une question sur GitHub",
+    },
     type: {
       flooding: "Inondation",
       pothole: "Nid-de-poule",
@@ -614,6 +887,141 @@ export const translations = {
       "T3adi? is an open-source community map for dangerous road conditions, starting in Tunisia.",
     communityNotice:
       "Reports come from users and are not an official source of road status.",
+    privacy: {
+      title: "Privacy",
+      backToMap: "Back to the map",
+      intro:
+        "T3adi has no accounts, no ads and no visitor tracking. We never ask for your name, phone number or email. Here is what the app stores and who receives it.",
+      sections: [
+        {
+          title: "Your identifier",
+          items: [
+            [
+              "What it is",
+              "A random code your browser creates the first time you send a report, an answer or a flag. It goes with each of them.",
+            ],
+            [
+              "What it is for",
+              "Counting each person once and limiting abuse. It says nothing about you or your phone, but it links what you send together. Other users can't see it.",
+            ],
+            [
+              "Removing it",
+              "Clear this site's data in your browser. The code disappears from your phone, but what you already sent stays on our server.",
+            ],
+          ],
+        },
+        {
+          title: "What our server stores",
+          items: [
+            [
+              "A report",
+              "Its place, type, severity and time, with your identifier. The place is where your phone was when you made the report.",
+            ],
+            [
+              "An answer",
+              "“Still there”, “Cleared” or “I got through”, the vehicle if you choose one, and the time, with your identifier.",
+            ],
+            ["A flag", "The reason and the time, with your identifier."],
+            [
+              "What everyone can see",
+              "Reports, their times, the number of answers, and when and in what vehicle the last person got through.",
+            ],
+            [
+              "For how long",
+              "Old reports leave the map but stay in our database. Nothing in it is deleted automatically. Every night, an encrypted copy goes to an outside storage service. We keep 14 daily and 8 weekly copies.",
+            ],
+          ],
+        },
+        {
+          title: "What stays on your phone",
+          intro: "Clearing this site's data deletes all of this.",
+          items: [
+            ["Your last position", "To open the map there next time."],
+            ["Your recent places", "The last 6 you chose in search."],
+            [
+              "For using the app offline",
+              "The last reports loaded and parts of the map.",
+            ],
+            [
+              "Reports made offline",
+              "They wait on your phone and are sent when the connection is back.",
+            ],
+            ["Your settings", "Your language, for example."],
+          ],
+        },
+        {
+          title: "When your position is sent",
+          intro:
+            "Only if you allow location. The app then follows your position while it is open, but sends it only in these cases:",
+          items: [
+            ["You make a report", "Your exact position."],
+            [
+              "You ask for a route from where you are",
+              "Your exact position. In drive mode, it is sent again if you leave the route.",
+            ],
+            [
+              "You search for a place",
+              "Your position rounded to about 1 km, to show nearby places first. Without location, we send the centre of the map.",
+            ],
+            [
+              "You look at the map",
+              "It opens centred on you or your last position. Our server and the map service receive the area shown, so they can tell where you are. The same goes for driving.",
+            ],
+            [
+              "What we keep of it",
+              "The position of your reports. Searches, routes and map areas are not saved in our database.",
+            ],
+          ],
+        },
+        {
+          title: "Who else receives data",
+          intro:
+            "Searches and routes go through our server. Photon and OpenRouteService don't receive your IP address or your identifier.",
+          items: [
+            [
+              "Map: MapTiler or OpenFreeMap",
+              "The area you look at and your IP address.",
+            ],
+            ["Fonts: Google Fonts", "Your IP address."],
+            [
+              "Search: Photon (komoot) or OpenRouteService (HeiGIT)",
+              "What you type, the rounded position, and the exact point when you tap the map.",
+            ],
+            [
+              "Routes: OpenRouteService (HeiGIT)",
+              "The start and the destination.",
+            ],
+            [
+              "Google Maps",
+              "The route and your IP address, only if you tap “Open in Google Maps”. If you paste a Google Maps link, our server may open it for you, without your IP address.",
+            ],
+          ],
+        },
+        {
+          title: "Your IP address",
+          items: [
+            [
+              "When you use the app",
+              "Our server receives it, like any website. We keep no log of visits, and it is not in our database.",
+            ],
+            [
+              "When you send something",
+              "A coded form of it stays in the server's memory to limit abuse, until the server restarts.",
+            ],
+            [
+              "When our server has a problem",
+              "Its error log keeps the time, the part of the service that was asked for and the error. It leaves out your IP address, your identifier and your position.",
+            ],
+          ],
+        },
+      ],
+      contactTitle: "Questions",
+      contactText:
+        "Ask us on the project's public GitHub page. You need a GitHub account.",
+      contactWarning:
+        "Everyone can read what you write there. Don't include private information, such as your name, phone number or address. If the matter is private, only say that you want to talk in private.",
+      contactAction: "Ask on GitHub",
+    },
     type: {
       flooding: "Flooding",
       pothole: "Pothole",

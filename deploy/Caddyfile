@@ -1,3 +1,18 @@
+{
+	# Caddy logs a request when it fails. Keep what helps to find the problem,
+	# and leave out who sent it and the places in the address after "?".
+	# The privacy page describes this: change both together.
+	log default {
+		format filter {
+			request>remote_ip delete
+			request>remote_port delete
+			request>client_ip delete
+			request>headers delete
+			request>uri regexp \?.* ""
+		}
+	}
+}
+
 {$SITE_ADDRESS} {
 	encode zstd gzip
 

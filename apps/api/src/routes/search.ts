@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { logError } from "../services/logError.js";
 import {
   resolveGoogleMapsLink,
   reverseGeocode,
@@ -41,7 +42,7 @@ router.get("/", async (req, res) => {
   try {
     return res.json({ results: await searchPlaces(q, origin, lang) });
   } catch (error) {
-    console.error(error);
+    logError("Search failed:", error);
     return res.status(502).json({ error: "Search provider unavailable" });
   }
 });
@@ -56,7 +57,7 @@ router.get("/reverse", async (req, res) => {
   try {
     return res.json({ place: await reverseGeocode({ lat, lng }, lang) });
   } catch (error) {
-    console.error(error);
+    logError("Search failed:", error);
     return res.status(502).json({ error: "Search provider unavailable" });
   }
 });
@@ -77,7 +78,7 @@ router.get("/link", async (req, res) => {
     }
     return res.json({ place });
   } catch (error) {
-    console.error(error);
+    logError("Search failed:", error);
     return res.status(502).json({ error: "Unable to open this link" });
   }
 });

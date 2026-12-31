@@ -61,25 +61,18 @@ const WEB_BASE_URL =
       env?: Record<string, string | undefined>;
     }
   ).env?.BASE_URL ?? "/";
-const LANGUAGE_KEY = "t3adi-language";
 
-function getInitialLanguage(): Language {
-  try {
-    const saved = localStorage.getItem(LANGUAGE_KEY);
-    if (saved === "ar" || saved === "fr" || saved === "en") return saved;
-  } catch {
-    // ignore storage errors
-  }
-  return "fr";
+interface MapPageProps {
+  language: Language;
+  onLanguageChange: (language: Language) => void;
 }
 
-export default function MapPage() {
+export default function MapPage({ language, onLanguageChange }: MapPageProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [locationPromptOpen, setLocationPromptOpen] = useState(false);
   const [locationNotice, setLocationNotice] = useState<string | null>(null);
   const [reportFormOpen, setReportFormOpen] = useState(false);
   const [selectedReport, setSelectedReport] = useState<ReportDto | null>(null);
-  const [language, setLanguage] = useState<Language>(getInitialLanguage);
   const [actionMessage, setActionMessage] = useState<
     "success" | "vote-success" | "error" | "flag-success" | null
   >(null);
@@ -141,16 +134,6 @@ export default function MapPage() {
       : { severity: reportSeverityFilter }),
   });
   const copy = translations[language];
-
-  useEffect(() => {
-    document.documentElement.lang = language;
-    document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
-    try {
-      localStorage.setItem(LANGUAGE_KEY, language);
-    } catch {
-      // ignore storage errors
-    }
-  }, [language]);
 
   useEffect(() => {
     if (!actionMessage) return;
@@ -520,7 +503,7 @@ export default function MapPage() {
         {!driving && (
           <MapHeader
             language={language}
-            onLanguageChange={setLanguage}
+            onLanguageChange={onLanguageChange}
             onMenuOpen={() => setSidebarOpen(true)}
             logoSrc={`${WEB_BASE_URL}assets/brand/logo-${language === "ar" ? "arabic" : "latin"}-on-dark.svg`}
             disclaimer={copy.disclaimer}
@@ -553,7 +536,7 @@ export default function MapPage() {
           open={sidebarOpen}
           onClose={() => setSidebarOpen(false)}
           language={language}
-          onLanguageChange={setLanguage}
+          onLanguageChange={onLanguageChange}
           onSelectTestLocation={handleSelectTestLocation}
           onOpenModeration={() => setModerationOpen(true)}
         />

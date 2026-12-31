@@ -5,6 +5,7 @@ import {
   parseGoogleMapsUrl,
 } from "@road-safety-map/shared";
 import { z } from "zod";
+import { logError } from "./logError.js";
 
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const CACHE_MAX_ENTRIES = 500;
@@ -377,7 +378,7 @@ async function withFallback(
     } catch (error) {
       if (!apiKey) throw error;
       primaryPausedUntil = Date.now() + PRIMARY_PAUSE_MS;
-      console.warn("Search provider failed; using the fallback.", error);
+      logError("Search provider failed; using the fallback.", error);
     }
   }
   return fallback(apiKey);

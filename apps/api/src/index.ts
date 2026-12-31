@@ -7,6 +7,7 @@ import moderationRouter from "./routes/moderation.js";
 import reportsRouter from "./routes/reports.js";
 import routesRouter from "./routes/routes.js";
 import searchRouter from "./routes/search.js";
+import { logError } from "./services/logError.js";
 
 dotenv.config({ path: process.env.DOTENV_CONFIG_PATH ?? "../../.env" });
 
@@ -63,7 +64,7 @@ export function createApp() {
       return res.status(413).json({ error: "Request payload is too large" });
     }
 
-    console.error(error);
+    logError("Request failed:", error);
     return res.status(500).json({ error: "Internal server error" });
   };
 

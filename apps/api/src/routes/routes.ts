@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { routeRiskRequestSchema } from "@road-safety-map/shared";
+import { logError } from "../services/logError.js";
 import { calculateRouteRisk, NoRouteError } from "../services/routes.js";
 
 const router = Router();
@@ -16,7 +17,7 @@ router.get("/risk", async (req, res, next) => {
     if (error instanceof NoRouteError) {
       return res.status(404).json({ error: "No road found for this trip" });
     }
-    console.error(error);
+    logError("Route failed:", error);
     void next;
     return res.status(502).json({ error: "Unable to calculate route" });
   }
