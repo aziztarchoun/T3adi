@@ -786,7 +786,7 @@ body {
   place-items: center;
   border: 2px solid #ffffff;
   border-radius: 999px;
-  background: var(--endpoint-color);
+  background: #0f283c;
   color: #ffffff;
   box-shadow: 0 3px 10px rgb(15 40 60 / 30%);
   font-size: 12px;
