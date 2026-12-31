@@ -54,7 +54,10 @@ export default function MapHeader({
     <header
       dir={language === "ar" ? "rtl" : "ltr"}
       aria-label={`${appName}. ${disclaimer}`}
-      className="brand-header pointer-events-none fixed inset-x-0 top-0 z-[1200] h-16 bg-[#0F283C] shadow-[0_2px_12px_rgba(15,40,60,0.24)] md:h-[4.5rem]"
+      // The language menu opens over the search bar (1400).
+      className={`brand-header pointer-events-none fixed inset-x-0 top-0 h-16 bg-[#0F283C] shadow-[0_2px_12px_rgba(15,40,60,0.24)] md:h-[4.5rem] ${
+        languageMenuOpen ? "z-[1450]" : "z-[1200]"
+      }`}
     >
       <div className="flex h-full w-full items-center gap-4 px-4 md:px-6">
         <div className="flex min-w-0 max-w-[calc(100%-148px)] items-center gap-3">
