@@ -8,7 +8,7 @@ import {
 } from "@road-safety-map/shared";
 import { castReportVote, flagReport } from "../api/reports";
 import type { Language, Translation } from "../i18n";
-import { formatConfidence, formatReportAge } from "../utils/format";
+import { colon, formatConfidence, formatReportAge } from "../utils/format";
 import BottomSheet from "./BottomSheet";
 
 const WEB_BASE_URL =
@@ -146,7 +146,7 @@ export default function ReportDetailsSheet({
               ? formatConfidence(report, language, copy)
               : [copy.statusLabel[report.status], clearedAge]
                   .filter(Boolean)
-                  .join(" · ")}
+                  .join("\u00a0· ")}
           </p>
           {report.status === "resolved" && (
             <p className="text-[15px] leading-snug text-[#4B5B68]">
@@ -163,7 +163,9 @@ export default function ReportDetailsSheet({
           )}
           {report.lastPassage && (
             <p className="text-[15px] font-medium leading-snug text-[#0F283C]">
-              {copy.passageCount}: {report.passageCount} ·{" "}
+              {copy.passageCount}
+              {colon(language)}
+              {report.passageCount}&nbsp;·{" "}
               {copy.passageLatest.replace(
                 "{age}",
                 formatReportAge(
@@ -172,7 +174,7 @@ export default function ReportDetailsSheet({
                 ) ?? "",
               )}
               {report.lastPassage.vehicle &&
-                ` · ${copy.vehicleLabel[report.lastPassage.vehicle]}`}
+                `\u00a0· ${copy.vehicleLabel[report.lastPassage.vehicle]}`}
             </p>
           )}
         </div>

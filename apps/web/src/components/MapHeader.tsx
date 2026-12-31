@@ -73,7 +73,8 @@ export default function MapHeader({
               className="h-9 w-9 shrink-0 rounded-xl border border-slate-300 bg-slate-100"
             />
           )}
-          <div className="min-w-0">
+          {/* Phones have no room for it here. The legend shows it there. */}
+          <div className="hidden min-w-0 md:block">
             <p className="header-brand-subtitle truncate text-[11px] leading-tight opacity-80">
               {disclaimer}
             </p>

@@ -390,19 +390,34 @@ function setLanguage(params: URLSearchParams, lang: SearchLanguage) {
   if (lang === "fr" || lang === "en") params.set("lang", lang);
 }
 
+/** Answers in the alphabet of the query, so that names can match it. */
+function queryLanguage(query: string, lang: SearchLanguage): SearchLanguage {
+  if (/\p{Script=Arabic}/u.test(query)) return "ar";
+  return lang === "ar" && /\p{Script=Latin}/u.test(query) ? "fr" : lang;
+}
+
+/**
+ * The provider only finds names spelled with their hamza, which people often
+ * leave out: "اريانة" for "أريانة". Others, like "ابن", never had one.
+ */
+function spellings(query: string) {
+  const withHamza = query.replace(/(^|\s)ا(?!ل)/g, "$1أ");
+  return withHamza === query ? [query] : [query, withHamza];
+}
+
 export async function searchPlaces(
-  query: string,
+  text: string,
   origin: Point | null,
-  lang: SearchLanguage,
+  uiLanguage: SearchLanguage,
 ): Promise<SearchResult[]> {
-  const normalizedQuery = normalizeQuery(query);
+  const query = text.normalize("NFC").replace(/\s+/g, " ").trim();
+  const lang = queryLanguage(query, uiLanguage);
   const originKey = origin
     ? `${origin.lat.toFixed(2)},${origin.lng.toFixed(2)}`
     : "none";
-  const key = `search|${normalizedQuery.toLowerCase()}|${originKey}|${lang}`;
+  const key = `search|${query.toLowerCase()}|${originKey}|${lang}`;
   return cached(key, async () => {
     const params = new URLSearchParams({
-      q: normalizedQuery,
       limit: "40",
       bbox: TUNISIA_BBOX.join(","),
     });
@@ -412,10 +427,17 @@ export async function searchPlaces(
     }
     setLanguage(params, lang);
     const features = await withFallback(
-      () => fetchPhoton("/api/", params),
+      async () => {
+        const found = await Promise.all(
+          spellings(query).map((q) =>
+            fetchPhoton("/api/", new URLSearchParams([...params, ["q", q]])),
+          ),
+        );
+        return found.flat();
+      },
       (apiKey) => {
         const fallbackParams = new URLSearchParams({
-          text: normalizedQuery,
+          text: query,
           size: "40",
         });
         if (origin) {
@@ -425,7 +447,7 @@ export async function searchPlaces(
         return fetchPelias("/autocomplete", fallbackParams, apiKey);
       },
     );
-    return rankPlaces(normalizedQuery, features, origin);
+    return rankPlaces(query, features, origin);
   });
 }
 

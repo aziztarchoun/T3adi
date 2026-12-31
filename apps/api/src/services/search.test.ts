@@ -136,6 +136,53 @@ describe("approximatePosition", () => {
   });
 });
 
+describe("search query", () => {
+  const saved = process.env.SEARCH_PROVIDER_URL;
+  afterEach(() => {
+    if (saved === undefined) delete process.env.SEARCH_PROVIDER_URL;
+    else process.env.SEARCH_PROVIDER_URL = saved;
+  });
+
+  /** What the provider is asked for. */
+  async function askedFor(query: string, lang: "ar" | "fr" | "en") {
+    const asked: string[] = [];
+    const stub = createServer((req, res) => {
+      const params = new URL(req.url ?? "", "http://stub").searchParams;
+      asked.push(`${params.get("q")} (${params.get("lang") ?? "local"})`);
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ features: [] }));
+    });
+    await new Promise<void>((resolve) => stub.listen(0, "127.0.0.1", resolve));
+    const address = stub.address();
+    if (!address || typeof address === "string") throw new Error("No port");
+    process.env.SEARCH_PROVIDER_URL = `http://127.0.0.1:${address.port}`;
+    try {
+      await searchPlaces(query, null, lang);
+    } finally {
+      stub.closeAllConnections();
+      stub.close();
+    }
+    return asked.sort();
+  }
+
+  it("keeps the Arabic spelling, which the provider needs", async () => {
+    expect(await askedFor("أريانة", "ar")).toEqual(["أريانة (local)"]);
+  });
+
+  it("also tries the hamza that people leave out", async () => {
+    expect(await askedFor("اريانة", "ar")).toEqual(
+      ["اريانة (local)", "أريانة (local)"].sort(),
+    );
+    expect(await askedFor("المنزه", "ar")).toEqual(["المنزه (local)"]);
+  });
+
+  it("asks for names in the alphabet that was typed", async () => {
+    expect(await askedFor("Sousse", "ar")).toEqual(["Sousse (fr)"]);
+    expect(await askedFor("سوسة", "fr")).toEqual(["سوسة (local)"]);
+    expect(await askedFor("Sousse", "en")).toEqual(["Sousse (en)"]);
+  });
+});
+
 describe("search fallback", () => {
   const saved = { ...process.env };
   afterEach(() => {

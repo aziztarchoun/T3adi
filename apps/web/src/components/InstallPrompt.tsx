@@ -63,7 +63,7 @@ export default function InstallPrompt({ copy }: { copy: Translation }) {
       role="banner"
       className="pointer-events-auto mx-auto flex w-full max-w-md items-center gap-3 rounded-[16px] bg-[#0F283C] px-4 py-3 shadow-[0_4px_20px_rgb(15_40_60/35%)]"
     >
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#FBB615]">
+      <div className="flex h-10 w-10 shrink-0 max-[379px]:hidden items-center justify-center rounded-[12px] bg-[#FBB615]">
         <svg
           aria-hidden="true"
           width="20"
@@ -84,7 +84,7 @@ export default function InstallPrompt({ copy }: { copy: Translation }) {
         <p className="text-[14px] font-bold leading-tight text-white">
           {copy.installApp}
         </p>
-        <p className="text-[12px] leading-tight text-white/60">
+        <p className="mt-0.5 text-[13px] leading-snug text-white/80">
           {copy.installBannerText}
         </p>
       </div>
@@ -92,7 +92,7 @@ export default function InstallPrompt({ copy }: { copy: Translation }) {
       <button
         type="button"
         onClick={handleInstall}
-        className="shrink-0 rounded-[10px] bg-[#FBB615] px-3 py-1.5 text-[13px] font-bold text-[#0F283C] transition-colors hover:bg-[#E5A20A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBB615] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0F283C]"
+        className="min-h-11 shrink-0 rounded-[14px] bg-[#FBB615] px-3 text-[14px] font-bold text-[#0F283C] transition-colors hover:bg-[#E5A20A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBB615] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0F283C]"
       >
         {copy.installAction}
       </button>
@@ -101,7 +101,7 @@ export default function InstallPrompt({ copy }: { copy: Translation }) {
         type="button"
         onClick={handleDismiss}
         aria-label={copy.close}
-        className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-white/50 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+        className="-me-2 grid h-11 w-11 shrink-0 place-items-center rounded-[14px] text-white/80 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
       >
         <svg
           aria-hidden="true"

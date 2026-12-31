@@ -45,7 +45,7 @@ import { useIsMobile } from "../hooks/useIsMobile";
 import { useReports } from "../hooks/useReports";
 import { translations, type Language } from "../i18n";
 import { createDriveSound, type DriveSound } from "../utils/driveSound";
-import { formatDate } from "../utils/format";
+import { colon, formatDate } from "../utils/format";
 import { enqueueReport, registerOnlineFlush } from "../utils/offlineQueue";
 
 const DEFAULT_LOCATION = { lat: 36.8065, lng: 10.1815 };
@@ -596,7 +596,9 @@ export default function MapPage({ language, onLanguageChange }: MapPageProps) {
           {routeStart && !routeState && !searchPanelOpen && (
             <div className="flex items-center gap-2 rounded-[14px] bg-white py-1 pe-1 ps-3 text-[14px] text-[#0F283C] shadow-[0_2px_10px_rgb(15_40_60/18%)]">
               <span className="min-w-0 flex-1 truncate">
-                {copy.routeStart} : <strong>{routeStart.name}</strong>
+                {copy.routeStart}
+                {colon(language)}
+                <strong>{routeStart.name}</strong>
               </span>
               <button
                 type="button"
@@ -884,10 +886,11 @@ export default function MapPage({ language, onLanguageChange }: MapPageProps) {
         {actionMessage && (
           <div
             role="status"
-            className={`fixed bottom-24 left-4 right-4 z-[1900] mx-auto flex max-w-md items-center gap-[10px] rounded-[14px] px-[14px] py-3 text-[15px] font-semibold shadow-lg ${
+            className={`fixed left-4 right-4 z-[1900] mx-auto flex max-w-md items-center gap-[10px] rounded-[14px] px-[14px] py-3 text-[15px] font-semibold shadow-lg ${
               actionMessage === "error"
-                ? "bg-[#B91C1C] text-white"
-                : "bg-[#15803D] text-white"
+                ? // At the top, so that the form it is about stays visible.
+                  "top-4 bg-[#B91C1C] text-white"
+                : "bottom-[10.75rem] bg-[#15803D] text-white"
             }`}
           >
             {actionMessage === "error" ? (
@@ -931,13 +934,13 @@ export default function MapPage({ language, onLanguageChange }: MapPageProps) {
         )}
 
         {isLoading && (
-          <div className="absolute left-1/2 top-[12.5rem] z-[1200] -translate-x-1/2 whitespace-nowrap rounded-[18px] bg-white px-5 py-4 text-center text-[15px] text-[#4B5B68] shadow-[0_4px_20px_rgb(15_40_60/20%)] md:top-[13rem]">
+          <div className="pointer-events-none absolute inset-x-4 top-[18.5rem] z-[1000] mx-auto w-fit rounded-[18px] bg-white px-5 py-4 text-center text-[15px] text-[#4B5B68] shadow-[0_4px_20px_rgb(15_40_60/20%)] md:top-[13rem]">
             {copy.loading}
           </div>
         )}
 
         {isError && (
-          <div className="absolute left-1/2 top-[12.5rem] z-[1200] -translate-x-1/2 whitespace-nowrap rounded-[18px] bg-white px-5 py-4 text-center text-[15px] text-[#4B5B68] shadow-[0_4px_20px_rgb(15_40_60/20%)] md:top-[13rem]">
+          <div className="pointer-events-none absolute inset-x-4 top-[18.5rem] z-[1000] mx-auto w-fit rounded-[18px] bg-white px-5 py-4 text-center text-[15px] text-[#4B5B68] shadow-[0_4px_20px_rgb(15_40_60/20%)] md:top-[13rem]">
             {copy.loadError}
           </div>
         )}
@@ -955,7 +958,7 @@ export default function MapPage({ language, onLanguageChange }: MapPageProps) {
       </div>
 
       {offlineToast && (
-        <div className="fixed bottom-24 left-4 right-4 z-[1900] mx-auto flex max-w-md items-center gap-[10px] rounded-[14px] bg-[#0F283C] px-[14px] py-3 text-[15px] font-semibold text-white shadow-xl">
+        <div className="fixed bottom-[10.75rem] left-4 right-4 z-[1900] mx-auto flex max-w-md items-center gap-[10px] rounded-[14px] bg-[#0F283C] px-[14px] py-3 text-[15px] font-semibold text-white shadow-xl">
           {offlineToast === "flushed" ? (
             <svg
               aria-hidden="true"

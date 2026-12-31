@@ -8,6 +8,11 @@ const numberLocale: Record<Language, string> = {
   en: "en",
 };
 
+/** French puts a space before a colon. */
+export function colon(language: Language) {
+  return language === "fr" ? "\u00a0: " : ": ";
+}
+
 export function formatKilometers(
   meters: number,
   language: Language,
@@ -66,5 +71,5 @@ export function formatConfidence(
     formatReportAge(report, language),
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join("\u00a0· ");
 }

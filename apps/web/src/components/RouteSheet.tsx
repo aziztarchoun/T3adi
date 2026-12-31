@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type TouchEvent } from "react";
 import type { ReportDto, RouteOptionDto } from "@road-safety-map/shared";
 import { useIsMobile } from "../hooks/useIsMobile";
 import type { Language, Translation } from "../i18n";
-import { formatConfidence, formatKilometers } from "../utils/format";
+import { colon, formatConfidence, formatKilometers } from "../utils/format";
 import { googleMapsDirectionsUrl } from "../utils/googleMapsDirections";
 import { placeHazards, summarizeHazards } from "../utils/routeHazards";
 import { signUrl } from "../utils/signs";
@@ -114,8 +114,6 @@ export default function RouteSheet({
       .replace("{time}", extraTime);
   }
 
-  // French puts a space before a colon.
-  const colon = language === "fr" ? " : " : ": ";
   const recommendationReason = getRecommendationReason();
   const hazards = placedHazards[routeState.routes.indexOf(selectedRoute)] ?? [];
   // Desktop has room beside the map, so the details are always shown there.
@@ -133,7 +131,7 @@ export default function RouteSheet({
   return (
     <section className="route-sheet" aria-label={copy.directions}>
       <div
-        className="sticky top-0 z-10 touch-none bg-inherit pt-2.5"
+        className="sticky top-0 z-10 touch-none border-b border-[#E3E8EB] bg-inherit pb-2.5 pt-2.5"
         onTouchStart={(event) => {
           swipeStartRef.current = event.touches[0]?.clientY ?? null;
         }}
@@ -158,7 +156,7 @@ export default function RouteSheet({
             )}
             <p
               dir="auto"
-              className="mt-[3px] truncate text-start text-[14px] leading-snug text-[#4B5B68]"
+              className="mt-[3px] truncate text-left text-[14px] rtl:text-right leading-snug text-[#4B5B68]"
             >
               {routeState.originName ?? copy.yourLocation} →{" "}
               {routeState.destinationName}
@@ -166,7 +164,7 @@ export default function RouteSheet({
             {recommendationReason && (
               <p className="mt-1 text-[14px] font-semibold leading-snug text-[#0F283C]">
                 {selectedRoute !== recommendedRoute &&
-                  `${copy.routeRecommended}${colon}`}
+                  `${copy.routeRecommended}${colon(language)}`}
                 {recommendationReason}
               </p>
             )}
@@ -365,7 +363,7 @@ export default function RouteSheet({
               <>
                 <p className="text-[14px] text-[#0F283C]">
                   {copy.routeRisk}
-                  {colon}
+                  {colon(language)}
                   <strong>{riskLabels[selectedRoute.riskLabel]}</strong>
                 </p>
                 {/* score help */}
@@ -373,7 +371,7 @@ export default function RouteSheet({
                   type="button"
                   aria-expanded={explanationOpen}
                   onClick={() => setExplanationOpen((v) => !v)}
-                  className="min-h-8 self-start border-0 bg-transparent text-[13.5px] text-[#4B5B68] underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2"
+                  className="min-h-11 self-start border-0 bg-transparent text-[13.5px] text-[#4B5B68] underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2"
                 >
                   {copy.routeScoreHelp}
                 </button>

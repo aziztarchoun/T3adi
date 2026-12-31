@@ -47,14 +47,14 @@ export default function PlaceCard({
             <h2
               dir="auto"
               style={{ fontFamily: "var(--font-display)" }}
-              className="line-clamp-2 text-start text-[22px] font-extrabold leading-tight text-[#0F283C]"
+              className="line-clamp-2 text-left text-[22px] rtl:text-right font-extrabold leading-tight text-[#0F283C]"
             >
               {place.name}
             </h2>
             {place.detail && (
               <p
                 dir="auto"
-                className="mt-[3px] truncate text-start text-[14.5px] leading-snug text-[#4B5B68]"
+                className="mt-[3px] truncate text-left text-[14.5px] rtl:text-right leading-snug text-[#4B5B68]"
               >
                 {place.detail}
               </p>
