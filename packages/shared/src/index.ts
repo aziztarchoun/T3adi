@@ -65,8 +65,6 @@ export const createReportSchema = z.object({
   lng: z.number().min(-180).max(180),
   type: z.enum(REPORT_TYPES),
   severity: z.enum(REPORT_SEVERITIES),
-  description: z.string().max(200).optional(),
-  photoUrl: z.string().max(1000).optional().nullable(),
   /**
    * How long ago the report was made, when it was saved offline and sent later.
    * An age rather than a date, so a phone with a wrong clock can't misdate it.
@@ -97,8 +95,6 @@ export interface ReportDto {
   lng: number;
   type: ReportType;
   severity: ReportSeverity;
-  description: string | null;
-  photoUrl?: string | null;
   status: ReportStatus;
   createdAt: string;
   /** When someone last vouched for it, by reporting or with "still there". */
@@ -150,7 +146,5 @@ export interface OpenFlagDto {
   reportType: ReportType;
   reportSeverity: ReportSeverity;
   reportStatus: ReportStatus;
-  reportDescription: string | null;
-  reportPhotoUrl: string | null;
   flagCount: number;
 }

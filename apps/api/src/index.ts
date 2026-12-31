@@ -3,7 +3,6 @@ import dotenv from "dotenv";
 import express, { type ErrorRequestHandler } from "express";
 import helmet from "helmet";
 import { closeDatabase, pool } from "./db/client.js";
-import { getUploadsDir } from "./middleware/upload.js";
 import moderationRouter from "./routes/moderation.js";
 import reportsRouter from "./routes/reports.js";
 import routesRouter from "./routes/routes.js";
@@ -30,9 +29,6 @@ export function createApp() {
     }),
   );
   app.use(express.json({ limit: "32kb" }));
-
-  // Static files for uploaded photos
-  app.use("/uploads", express.static(getUploadsDir()));
 
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok" });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import {
   REPORT_SEVERITIES,
   REPORT_TYPES,
@@ -6,7 +6,6 @@ import {
   type ReportSeverity,
   type ReportType,
 } from "@road-safety-map/shared";
-import { uploadReportPhoto } from "../api/reports";
 import { type Language, translations } from "../i18n";
 import { signUrl } from "../utils/signs";
 import HazardIcon from "./HazardIcon";
@@ -32,67 +31,19 @@ export default function ReportForm({
   const copy = translations[language];
   const [type, setType] = useState<ReportType | null>(null);
   const [severity, setSeverity] = useState<ReportSeverity | null>(null);
-  const [description, setDescription] = useState("");
-  const [photoFile, setPhotoFile] = useState<File | null>(null);
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
-  const [uploadError, setUploadError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [descriptionOpen, setDescriptionOpen] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!photoFile) {
-      setPhotoPreview(null);
-      return;
-    }
-    const url = URL.createObjectURL(photoFile);
-    setPhotoPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [photoFile]);
-
-  function handlePhotoSelect(event: React.ChangeEvent<HTMLInputElement>) {
-    setUploadError(null);
-    const file = event.target.files?.[0];
-    if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      setUploadError(copy.photoTooLarge);
-      return;
-    }
-    setPhotoFile(file);
-  }
-
-  function handleRemovePhoto() {
-    setPhotoFile(null);
-    setPhotoPreview(null);
-    setUploadError(null);
-    if (fileInputRef.current) fileInputRef.current.value = "";
-  }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitDisabled) return;
     setIsSubmitting(true);
-    setUploadError(null);
 
     try {
-      let photoUrl: string | undefined = undefined;
-      if (photoFile) {
-        try {
-          photoUrl = await uploadReportPhoto(photoFile);
-        } catch {
-          setUploadError(copy.photoUploadError);
-          setIsSubmitting(false);
-          return;
-        }
-      }
-
       await onSubmit({
         lat: defaultLat,
         lng: defaultLng,
         type,
         severity,
-        description: description.trim() || undefined,
-        photoUrl,
       });
     } finally {
       setIsSubmitting(false);
@@ -107,8 +58,6 @@ export default function ReportForm({
   const tileUnselected =
     "border-[#C9D1D6] bg-white text-[#0F283C] hover:border-[#8795A0]";
   const tileSelected = "border-[#0F283C] bg-[#FFF4D6] text-[#0F283C]";
-  const optionalButton =
-    "flex min-h-[52px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-[14px] border border-dashed border-[#8795A0] bg-white px-3 py-2 text-[15px] font-semibold text-[#0F283C] hover:border-[#0F283C]";
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col bg-white">
@@ -233,116 +182,6 @@ export default function ReportForm({
             })}
           </div>
         </section>
-
-        {/* Optional: photo + description */}
-        <section aria-labelledby="report-optional-heading">
-          <h2
-            id="report-optional-heading"
-            style={{ fontFamily: "var(--font-display)" }}
-            className="mb-2 text-[17px] font-bold leading-tight text-[#0F283C]"
-          >
-            {copy.reportOptionalDetails}
-          </h2>
-
-          <div className="space-y-3">
-            {photoPreview && (
-              <div className="relative overflow-hidden rounded-[14px] border border-[#C9D1D6]">
-                <img
-                  src={photoPreview}
-                  alt={copy.photoProof}
-                  className="h-36 w-full object-cover"
-                />
-                <button
-                  type="button"
-                  onClick={handleRemovePhoto}
-                  className="absolute end-2 top-2 min-h-11 rounded-[14px] bg-[#0F283C] px-3 text-[14px] font-bold text-white focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#FBB615]"
-                >
-                  {copy.removePhoto}
-                </button>
-              </div>
-            )}
-            {uploadError && (
-              <p
-                role="alert"
-                className="text-[14px] font-semibold text-[#B91C1C]"
-              >
-                {uploadError}
-              </p>
-            )}
-            {descriptionOpen && (
-              <div>
-                <textarea
-                  autoFocus
-                  aria-label={copy.description}
-                  value={description}
-                  onChange={(event) => setDescription(event.target.value)}
-                  rows={3}
-                  maxLength={200}
-                  placeholder={copy.descriptionPlaceholder}
-                  className="block w-full resize-none rounded-[14px] border border-[#8795A0] bg-white px-3 py-2 text-[16px] text-[#0F283C] outline-none placeholder:text-[#4B5B68] focus:border-[#0F283C] focus:ring-2 focus:ring-[#0F283C]"
-                />
-                <p className="mt-0.5 text-end text-[13px] text-[#4B5B68]">
-                  {description.length}/200
-                </p>
-              </div>
-            )}
-            {(!photoFile || !descriptionOpen) && (
-              <div className="flex gap-2">
-                {!photoFile && (
-                  <label
-                    className={`${optionalButton} focus-within:ring-[3px] focus-within:ring-[#0F283C]`}
-                  >
-                    <svg
-                      aria-hidden="true"
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="shrink-0"
-                    >
-                      <path d="M4 8h3.5l1.5-2.5h6L16.5 8H20v11H4ZM12 10a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6Z" />
-                    </svg>
-                    {copy.photoShort}
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      capture="environment"
-                      className="sr-only"
-                      onChange={handlePhotoSelect}
-                    />
-                  </label>
-                )}
-                {!descriptionOpen && (
-                  <button
-                    type="button"
-                    onClick={() => setDescriptionOpen(true)}
-                    className={`${optionalButton} focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C]`}
-                  >
-                    <svg
-                      aria-hidden="true"
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      className="shrink-0"
-                    >
-                      <path d="M5 6h14M5 11h14M5 16h9" />
-                    </svg>
-                    {copy.descriptionShort}
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        </section>
       </div>
 
       {/* Sticky footer: safety note + submit */}
@@ -368,7 +207,7 @@ export default function ReportForm({
           }`}
         >
           {isSubmitting ? (
-            <span>{photoFile ? copy.photoUploading : copy.submitting}</span>
+            <span>{copy.submitting}</span>
           ) : !type ? (
             copy.chooseTypeHint
           ) : !severity ? (

@@ -55,8 +55,6 @@ type ReportRow = {
   lng: number;
   type: ReportType;
   severity: ReportDto["severity"];
-  description: string | null;
-  photo_url: string | null;
   status: ReportStatus;
   created_at: Date;
   last_confirmed_at: Date | null;
@@ -115,8 +113,6 @@ function toReportDto(row: ReportRow): ReportDto {
     lng: row.lng,
     type: row.type,
     severity: row.severity,
-    description: row.description,
-    photoUrl: row.photo_url,
     status,
     createdAt: row.created_at.toISOString(),
     lastConfirmedAt: row.last_confirmed_at?.toISOString() ?? null,
@@ -151,8 +147,6 @@ const reportSelect = `
     ST_X(r.location::geometry) AS lng,
     r.type,
     r.severity,
-    r.description,
-    r.photo_url,
     r.status,
     r.created_at,
     r.last_confirmed_at,
@@ -271,12 +265,6 @@ export async function createReport(
            AND resolved_at < now() - make_interval(secs => $2)`,
         [duplicate.rows[0].id, ageSeconds],
       );
-      if (input.photoUrl) {
-        await client.query(
-          "UPDATE reports SET photo_url = COALESCE(photo_url, $1) WHERE id = $2",
-          [input.photoUrl, duplicate.rows[0].id],
-        );
-      }
       const existing = await client.query<ReportRow>(
         `${reportSelect} WHERE r.id = $1 GROUP BY r.id`,
         [duplicate.rows[0].id],
@@ -288,9 +276,9 @@ export async function createReport(
     const id = randomUUID();
     await client.query(
       `INSERT INTO reports
-       (id, reporter_device_id, location, type, severity, description, photo_url, created_at, last_confirmed_at)
-       VALUES ($1, $2, ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography, $5, $6, $7, $8,
-         now() - make_interval(secs => $9), now() - make_interval(secs => $9))`,
+       (id, reporter_device_id, location, type, severity, created_at, last_confirmed_at)
+       VALUES ($1, $2, ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography, $5, $6,
+         now() - make_interval(secs => $7), now() - make_interval(secs => $7))`,
       [
         id,
         deviceId,
@@ -298,8 +286,6 @@ export async function createReport(
         input.lat,
         input.type,
         input.severity,
-        input.description ?? null,
-        input.photoUrl ?? null,
         ageSeconds,
       ],
     );

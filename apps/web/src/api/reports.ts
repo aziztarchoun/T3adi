@@ -84,35 +84,6 @@ function getDeviceToken(): string {
   }
 }
 
-export function getPhotoFullUrl(photoUrl?: string | null): string | null {
-  if (!photoUrl) return null;
-  if (photoUrl.startsWith("http://") || photoUrl.startsWith("https://")) {
-    return photoUrl;
-  }
-  return `${API_BASE_URL}${photoUrl}`;
-}
-
-export async function uploadReportPhoto(file: File): Promise<string> {
-  const formData = new FormData();
-  formData.append("photo", file);
-
-  const response = await fetch(`${API_BASE_URL}/api/reports/upload`, {
-    method: "POST",
-    headers: {
-      "X-Device-Token": getDeviceToken(),
-    },
-    body: formData,
-  });
-
-  if (!response.ok) {
-    const errorBody = await response.json().catch(() => null);
-    throw new Error(errorBody?.error ?? "Failed to upload photo");
-  }
-
-  const data = (await response.json()) as { photoUrl: string };
-  return data.photoUrl;
-}
-
 export async function fetchReports(
   bounds?: ReportBounds | null,
   filters: ReportFilters = {},

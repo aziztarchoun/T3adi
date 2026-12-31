@@ -14,7 +14,6 @@ const sampleReport: CreateReportInput = {
   lng: 10.1,
   type: "pothole",
   severity: "caution",
-  description: "Deep pothole",
 };
 
 afterEach(() => {
@@ -82,6 +81,14 @@ describe("offline report queue", () => {
 
     expect(await flushQueue(submitFn)).toBe(0);
     expect(submitFn).not.toHaveBeenCalled();
+    expect(hasQueuedReports()).toBe(false);
+  });
+
+  it("sends a report that an older app saved with a description", async () => {
+    const saved = { ...sampleReport, description: "Deep", photoUrl: null };
+    enqueueReport(saved);
+
+    expect(await flushQueue(vi.fn().mockResolvedValue(undefined))).toBe(1);
     expect(hasQueuedReports()).toBe(false);
   });
 

@@ -133,14 +133,18 @@ describe("upgrading a database with reports", () => {
     await withMigrationsBefore(7, async (directory) => {
       await runMigrations(pool, directory);
       await addSampleReports(pool);
-      const before = await pool.query("SELECT * FROM reports ORDER BY id");
+      const before = await pool.query(
+        "SELECT id, type, severity, status, created_at, last_confirmed_at FROM reports ORDER BY id",
+      );
       for (const vote of ["confirm", "dispute", "dispute", "resolved"]) {
         await addVote(before.rows[0].id, vote);
       }
 
       expect(await runMigrations(pool)).toContain("007_two_votes.sql");
 
-      const after = await pool.query("SELECT * FROM reports ORDER BY id");
+      const after = await pool.query(
+        "SELECT id, type, severity, status, created_at, last_confirmed_at FROM reports ORDER BY id",
+      );
       expect(after.rows).toEqual(before.rows);
       const kept = await pool.query<{ vote: string }>(
         "SELECT vote FROM confirmations ORDER BY vote",
@@ -166,7 +170,7 @@ describe("upgrading a database with reports", () => {
       await addVote(passable, "still_there");
       await addVote(other, "cleared");
 
-      expect(await runMigrations(pool)).toEqual(["008_passages.sql"]);
+      expect(await runMigrations(pool)).toContain("008_passages.sql");
 
       const reports = await pool.query("SELECT id FROM reports");
       expect(reports.rows).toEqual([{ id: other }]);

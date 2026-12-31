@@ -17,8 +17,6 @@ export async function listOpenFlags(): Promise<OpenFlagDto[]> {
     report_type: ReportType;
     report_severity: ReportSeverity;
     report_status: ReportStatus;
-    report_description: string | null;
-    report_photo_url: string | null;
     flag_count: string;
   }>(
     `SELECT
@@ -29,8 +27,6 @@ export async function listOpenFlags(): Promise<OpenFlagDto[]> {
        r.type AS report_type,
        r.severity AS report_severity,
        r.status AS report_status,
-       r.description AS report_description,
-       r.photo_url AS report_photo_url,
        COUNT(all_flags.id) AS flag_count
      FROM flags f
      JOIN reports r ON r.id = f.report_id
@@ -49,8 +45,6 @@ export async function listOpenFlags(): Promise<OpenFlagDto[]> {
     reportType: row.report_type,
     reportSeverity: row.report_severity,
     reportStatus: row.report_status,
-    reportDescription: row.report_description,
-    reportPhotoUrl: row.report_photo_url,
     flagCount: Number(row.flag_count),
   }));
 }

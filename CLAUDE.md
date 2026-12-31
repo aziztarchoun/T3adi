@@ -83,7 +83,7 @@ apps/web           React + Vite frontend
 - **Database**: `pg` pool in `src/db/client.ts`, raw SQL throughout. Migrations are sequential `.sql` files in `src/db/migrations/` applied once each in filename order and recorded in `schema_migrations`. Never edit one that has been released; add a new file. PostGIS geography columns store coordinates.
 - **Auth**: No user accounts yet. Device identity comes from the `X-Device-Token` request header (a UUID the frontend generates and persists). `moderatorAuth.ts` guards moderation routes with `MODERATOR_TOKEN`.
 - **Routing**: `src/services/routes.ts` calls ORS or OSRM for route geometry, then scores reports within 150 m of the route. Routing geometry from providers is `[lng, lat]`; the API response converts it to `[lat, lng]`.
-- **Photo uploads**: Multer saves to `apps/api/uploads/`; served as static files at `/uploads/`.
+- **No photos or free text**: nobody can review them (ADR 0002). Fields that older apps still send are ignored.
 
 ### Confidence and freshness
 

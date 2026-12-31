@@ -32,7 +32,7 @@ export default defineConfig(() => {
           dontCacheBustURLsMatching: /-[\w-]{8}\.(js|css)$/,
           // The API shares the site's address: opening one of its links must not
           // show the app instead.
-          navigateFallbackDenylist: [/^\/(api|uploads)\//],
+          navigateFallbackDenylist: [/^\/api\//],
           // MapLibre requests its worker with ?v=<version>.
           ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^v$/],
           runtimeCaching: [
@@ -119,7 +119,6 @@ export default defineConfig(() => {
       https: useHttps ? {} : undefined,
       proxy: {
         "/api": "http://localhost:4000",
-        "/uploads": "http://localhost:4000",
       },
     },
   };
