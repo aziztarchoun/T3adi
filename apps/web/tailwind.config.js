@@ -4,7 +4,7 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Status colors matching docs/PROJECT_PLAN.md Phase 6
+        // Status colors matching docs/brand-guidelines.md
         safe: "#16a34a",
         caution: "#FBB615",
         dangerous: "#dc2626",

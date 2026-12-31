@@ -2,8 +2,9 @@
 
 ![github_image_logo](docs/github.png)
 
-An open-source, community-driven map for reporting dangerous road conditions
-in Tunisia: flooding, potholes, blocked roads, and accidents or obstacles.
+An open-source community map that answers one question for drivers in Tunisia:
+**can I get through?** It is made for floods and cut roads when it rains, and
+also shows potholes, accidents and obstacles.
 
 > **This project shows user-submitted, unverified reports.** It is not an
 > official source of road-condition information and should never be the
@@ -11,53 +12,47 @@ in Tunisia: flooding, potholes, blocked roads, and accidents or obstacles.
 
 ## Why this exists
 
-Road infrastructure and weather conditions can make certain roads
-dangerous or impassable with little warning — especially during heavy
-rain, flooding, or winter weather. Official data isn't always available or
-timely. This project lets drivers warn each other directly: report a
-hazard, others say if it is still there, and reports fade out automatically
-as they get stale so nobody relies on outdated information.
+When it rains hard, drivers don't know which roads they can still get through.
+Information is scattered, late, or by city rather than by road. T3adi lets
+people who were just on a road tell the people about to take it.
 
-## How it works (short version)
+## How it works
 
-1. Someone reports a hazard: type, severity, location.
-2. It shows up on the map with a status color.
-3. Other drivers answer "still there" or "cleared".
-4. Reports automatically count less over time and expire — a report
-   from six hours ago is treated very differently from one confirmed five
-   minutes ago.
+1. Someone makes a Report: the place, the type and how hard it is to get
+   through.
+2. It shows up on the map with its age and how sure we are: Not confirmed yet,
+   Confirmed or Contested.
+3. Drivers who were just there answer with one tap: "Still there", "Cleared" or
+   "I got through".
+4. Old Reports count less and expire by themselves, a flood after 8 hours.
 
-Full design rationale, the freshness/decay algorithm, database schema, and
-API design all live in [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md).
+You can also compare routes by the Reports on them, and get warnings on the way
+with drive mode, which is a beta. No Reports doesn't mean the road is clear.
+
+There are no accounts. Nobody watches the map either: a Report flagged by three
+people is hidden automatically.
+
+The [project plan](docs/PROJECT_PLAN.md) has the exact rules, the database and
+the API. The [glossary](GLOSSARY.md) defines the words, and the
+[decision records](docs/adr/) explain the big choices.
 
 ## Current status
 
-The current MVP includes the interactive map, geolocation, multilingual search,
-Google Maps coordinate-link search, report creation, viewport-based report
-loading, anonymous device identity, persistent PostgreSQL/PostGIS storage,
-community voting, freshness decay, report flags, protected moderation API
-endpoints, a moderation dashboard, basic photo attachments, and an offline
-report queue. Optional accounts, reputation weighting, notifications, a
-moderated photo pipeline, fuller PWA offline support, and production
-operations remain planned and are tracked in
-[`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md).
+T3adi is getting ready for a quiet launch, planned for mid-January 2027. It will
+accept Reports from all of Tunisia and be promoted in Grand Tunis and Sousse
+first. There is no public server yet, so
+[the current website](https://aziztarchoun.github.io/T3adi/) can't show or send
+Reports.
 
-The current route-risk preview accepts a destination coordinate, draws an
-advisory route, highlights nearby community hazards, and can hand the
-origin/destination to Google Maps. It does not guarantee a safe route and
-does not replace official instructions or navigation services.
-
-T3adi contains community-submitted data, not official road-condition
-information. Reports can be incomplete, malicious, or stale. Users should not
-interact with the map while driving and should follow official emergency and
-road-safety guidance.
+Accounts, photos, free text, notifications and turn-by-turn directions are not
+part of the launch. See
+[what is done and what is left](docs/PROJECT_PLAN.md#status).
 
 ## Tech stack
 
-- **Frontend**: React + TypeScript + Vite + Leaflet + Tailwind CSS
-- **Backend**: Node.js + Express + TypeScript
-- **Database**: PostgreSQL + PostGIS
-- **Auth (planned)**: Google OAuth (optional) + anonymous device-based reporting
+- **Web app**: React, TypeScript, Vite, MapLibre GL and Tailwind CSS
+- **API**: Node.js, Express and TypeScript
+- **Database**: PostgreSQL with PostGIS
 
 ## Getting started (local development)
 
@@ -94,21 +89,14 @@ address printed by Vite, for example `http://192.168.0.118:5173`.
 See [`.env.example`](.env.example) for every environment variable and what
 it's for.
 
-## Share the MVP
+## Putting it online
 
-The frontend is deployed automatically to GitHub Pages after pushes to
-`main`:
+One server runs the website, the API and the database, under T3adi's own domain.
+[`deploy/README.md`](deploy/README.md) explains the setup, and how to try it on
+your computer.
 
-<https://aziztarchoun.github.io/T3adi/>
-
-GitHub Pages hosts the frontend only. To enable live reports and search on the
-shared site, deploy the API separately and add a repository variable named
-`VITE_API_BASE_URL` containing its public HTTPS URL. Local development uses
-the Vite proxy and does not need this variable.
-
-The public site will move to a single server that runs the website, API and
-database under T3adi's own domain. [`deploy/README.md`](deploy/README.md)
-explains the setup, and how to try it on your computer.
+Until that server exists, merging into `main` still publishes the website alone
+to GitHub Pages.
 
 ## Project structure
 
@@ -116,7 +104,8 @@ explains the setup, and how to try it on your computer.
 apps/web       React frontend
 apps/api       Express backend
 packages/shared   Types and validation schemas shared by both
-docs/          Architecture, API, and database documentation
+deploy         Production setup, releases and backups
+docs/          Project plan, decision records and brand guidelines
 ```
 
 ## Contributing
@@ -125,8 +114,8 @@ Contributions are very welcome, including from beginners. Please read
 [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a pull request, and
 [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) for community expectations.
 
-Good first places to look: open issues labeled `good first issue`, and the
-milestone checklist in [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md#phase-10--development-roadmap).
+Good first places to look: the open issues, and
+[what is left before the launch](docs/PROJECT_PLAN.md#status).
 
 ## Security
 

@@ -23,7 +23,7 @@ const TUNISIA_MAX_BOUNDS: [[number, number], [number, number]] = [
   [11.9, 37.9],
 ];
 
-// MapTiler is our tile provider (see docs/PROJECT_PLAN.md Phase 3) — a
+// MapTiler is our tile provider (see docs/PROJECT_PLAN.md) — a
 // free-tier key restricted to this site's domain in the MapTiler dashboard,
 // not a server secret. When no key is set, fall back to the free
 // OpenFreeMap vector style so the app still works out of the box.
