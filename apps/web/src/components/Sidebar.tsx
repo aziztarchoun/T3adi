@@ -6,7 +6,7 @@ import {
   type Language,
 } from "../i18n";
 
-const GITHUB_REPO_URL = "https://github.com/aziztarchoun/T3adi";
+export const GITHUB_REPO_URL = "https://github.com/aziztarchoun/T3adi";
 
 const WEB_BASE_URL =
   (
@@ -160,6 +160,15 @@ export default function Sidebar({
             {copy.about}
             <ChevronIcon />
           </button>
+
+          <a
+            href="#privacy"
+            onClick={onClose}
+            className="flex min-h-[52px] items-center justify-between border-b border-white/[0.12] px-5 text-[15px] font-semibold text-white no-underline transition-colors hover:bg-white/8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FBB615]"
+          >
+            {copy.privacy.title}
+            <ChevronIcon />
+          </a>
 
           <a
             href={GITHUB_REPO_URL}
