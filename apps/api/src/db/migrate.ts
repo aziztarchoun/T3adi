@@ -1,34 +1,13 @@
-import dotenv from "dotenv";
-import { readdir, readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
-import { pool, closeDatabase } from "./client.js";
-
-dotenv.config({
-  path:
-    process.env.DOTENV_CONFIG_PATH ??
-    fileURLToPath(new URL("../../../../.env", import.meta.url)),
-});
+import { closeDatabase, pool } from "./client.js";
+import { runMigrations } from "./runMigrations.js";
 
 async function migrate() {
   if (!process.env.DATABASE_URL) {
     throw new Error("DATABASE_URL is required to run migrations");
   }
-
-  const migrationsDirectory = fileURLToPath(
-    new URL("./migrations", import.meta.url),
-  );
-  const migrationFiles = (await readdir(migrationsDirectory))
-    .filter((file) => file.endsWith(".sql"))
-    .sort();
-
-  for (const migrationFile of migrationFiles) {
-    const migration = await readFile(
-      `${migrationsDirectory}/${migrationFile}`,
-      "utf8",
-    );
-    await pool.query(migration);
-    console.log(`Applied ${migrationFile}`);
-  }
+  const applied = await runMigrations(pool);
+  for (const file of applied) console.log(`Applied ${file}`);
+  if (applied.length === 0) console.log("No new migrations");
 }
 
 migrate()
