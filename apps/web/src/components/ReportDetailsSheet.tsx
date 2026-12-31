@@ -1,6 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import type { ConfirmationVote, ReportDto } from "@road-safety-map/shared";
+import {
+  CONFIRMATION_VOTES,
+  type ConfirmationVote,
+  type ReportDto,
+} from "@road-safety-map/shared";
 import { castReportVote, flagReport, getPhotoFullUrl } from "../api/reports";
 import type { Language, Translation } from "../i18n";
 import BottomSheet from "./BottomSheet";
@@ -93,7 +97,7 @@ export default function ReportDetailsSheet({
     if (selectedVote === vote) {
       return "border-2 border-[#0F283C] bg-[#FFF4D6] text-[#0F283C]";
     }
-    if (vote === "confirm" && selectedVote === null) {
+    if (vote === "still_there" && selectedVote === null) {
       return "border border-[#0F283C] bg-[#0F283C] text-white";
     }
     return "border border-[#8795A0] bg-white text-[#0F283C] hover:border-[#0F283C]";
@@ -169,8 +173,9 @@ export default function ReportDetailsSheet({
               />
             </div>
             <p className="text-[14px] leading-relaxed text-[#4B5B68]">
-              {copy.confirmations}: {report.confirmationCount} · {copy.disputes}
-              : {report.disputeCount}. {copy.confidenceHelp}
+              {copy.voteLabel.still_there}: {report.confirmationCount} ·{" "}
+              {copy.voteLabel.cleared}: {report.clearedCount}.{" "}
+              {copy.confidenceHelp}
             </p>
           </div>
 
@@ -217,35 +222,19 @@ export default function ReportDetailsSheet({
               {copy.votePrompt}
             </h3>
 
-            <button
-              type="button"
-              disabled={voteMutation.isPending}
-              onClick={() => voteMutation.mutate("confirm")}
-              aria-pressed={selectedVote === "confirm"}
-              className={`min-h-[52px] w-full rounded-[14px] px-2 py-1.5 text-[15.5px] font-bold leading-snug transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60 ${voteClass("confirm")}`}
-            >
-              {copy.stillThere}
-            </button>
-
             <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                disabled={voteMutation.isPending}
-                onClick={() => voteMutation.mutate("resolved")}
-                aria-pressed={selectedVote === "resolved"}
-                className={`min-h-[52px] rounded-[14px] px-2 py-1.5 text-[15.5px] font-bold leading-snug transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60 ${voteClass("resolved")}`}
-              >
-                {copy.clearNow}
-              </button>
-              <button
-                type="button"
-                disabled={voteMutation.isPending}
-                onClick={() => voteMutation.mutate("dispute")}
-                aria-pressed={selectedVote === "dispute"}
-                className={`min-h-[52px] rounded-[14px] px-2 py-1.5 text-[15.5px] font-bold leading-snug transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60 ${voteClass("dispute")}`}
-              >
-                {copy.dispute}
-              </button>
+              {CONFIRMATION_VOTES.map((vote) => (
+                <button
+                  key={vote}
+                  type="button"
+                  disabled={voteMutation.isPending}
+                  onClick={() => voteMutation.mutate(vote)}
+                  aria-pressed={selectedVote === vote}
+                  className={`min-h-[52px] rounded-[14px] px-2 py-1.5 text-[15.5px] font-bold leading-snug transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C] focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60 ${voteClass(vote)}`}
+                >
+                  {copy.voteLabel[vote]}
+                </button>
+              ))}
             </div>
 
             <button

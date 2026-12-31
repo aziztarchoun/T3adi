@@ -15,14 +15,14 @@ Road infrastructure and weather conditions can make certain roads
 dangerous or impassable with little warning — especially during heavy
 rain, flooding, or winter weather. Official data isn't always available or
 timely. This project lets drivers warn each other directly: report a
-hazard, others confirm or dispute it, and reports fade out automatically
+hazard, others say if it is still there, and reports fade out automatically
 as they get stale so nobody relies on outdated information.
 
 ## How it works (short version)
 
 1. Someone reports a hazard: type, severity, location.
 2. It shows up on the map with a status color.
-3. Other drivers confirm ("still there") or dispute ("it's clear now").
+3. Other drivers answer "still there" or "cleared".
 4. Reports automatically lose confidence over time and expire — a report
    from six hours ago is treated very differently from one confirmed five
    minutes ago.

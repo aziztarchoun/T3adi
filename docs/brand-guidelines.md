@@ -189,7 +189,7 @@ Keep the height of the yellow dot free on every side.
 | تعدّي     | Green circle           | Relaxed, helpful                              |
 | رد بالك   | Yellow triangle        | Curious, a bit worried. The reporter          |
 | ما تعدّيش | Red diamond            | Strict, firm                                  |
-| غير سالك  | Black octagon          | Tired, final                                  |
+| مسكّرة    | Black octagon          | Tired, final                                  |
 | الحفرة    | Dark hole, yellow eyes | The villain. Proud, hungry, scared of the map |
 
 ### Illustrations

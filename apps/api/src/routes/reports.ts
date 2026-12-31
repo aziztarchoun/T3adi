@@ -1,4 +1,4 @@
-import { Router, type Request } from "express";
+import { Router, type Request, type RequestHandler } from "express";
 import { z } from "zod";
 import {
   castVoteSchema,
@@ -38,12 +38,17 @@ const filterSchema = z.object({
 const reportIdSchema = z.string().uuid();
 const deviceTokenSchema = z.string().trim().min(1).max(128);
 
-function deviceToken(req: Request): string | undefined {
-  const value = req.get("x-device-token");
-  if (!value) return undefined;
-  const parsed = deviceTokenSchema.safeParse(value);
-  return parsed.success ? parsed.data : undefined;
+function deviceToken(req: Request): string {
+  return deviceTokenSchema.parse(req.get("x-device-token"));
 }
+
+// People are counted by device, so nobody may write without an identity.
+const requireDevice: RequestHandler = (req, res, next) => {
+  if (!deviceTokenSchema.safeParse(req.get("x-device-token")).success) {
+    return res.status(400).json({ error: "Device identity required" });
+  }
+  return next();
+};
 
 router.get("/", async (req, res, next) => {
   try {
@@ -79,7 +84,7 @@ router.post("/upload", writeRateLimit, (req, res) => {
   });
 });
 
-router.post("/", writeRateLimit, async (req, res, next) => {
+router.post("/", writeRateLimit, requireDevice, async (req, res, next) => {
   const parsed = createReportSchema.safeParse(req.body);
 
   if (!parsed.success) {
@@ -97,52 +102,66 @@ router.post("/", writeRateLimit, async (req, res, next) => {
   }
 });
 
-router.post("/:id/confirmations", writeRateLimit, async (req, res, next) => {
-  const parsedId = reportIdSchema.safeParse(req.params.id);
-  if (!parsedId.success) {
-    return res.status(400).json({ error: "Invalid report ID" });
-  }
-  const parsed = castVoteSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({
-      error: "Invalid confirmation vote",
-      details: parsed.error.flatten(),
-    });
-  }
+router.post(
+  "/:id/confirmations",
+  writeRateLimit,
+  requireDevice,
+  async (req, res, next) => {
+    const parsedId = reportIdSchema.safeParse(req.params.id);
+    if (!parsedId.success) {
+      return res.status(400).json({ error: "Invalid report ID" });
+    }
+    const parsed = castVoteSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: "Invalid confirmation vote",
+        details: parsed.error.flatten(),
+      });
+    }
 
-  try {
-    const report = await castVote(parsedId.data, parsed.data, deviceToken(req));
-    if (!report) return res.status(404).json({ error: "Report not found" });
-    return res.json(report);
-  } catch (error) {
-    return next(error);
-  }
-});
+    try {
+      const report = await castVote(
+        parsedId.data,
+        parsed.data,
+        deviceToken(req),
+      );
+      if (!report) return res.status(404).json({ error: "Report not found" });
+      return res.json(report);
+    } catch (error) {
+      return next(error);
+    }
+  },
+);
 
-router.post("/:id/flags", writeRateLimit, async (req, res, next) => {
-  const parsedId = reportIdSchema.safeParse(req.params.id);
-  if (!parsedId.success) {
-    return res.status(400).json({ error: "Invalid report ID" });
-  }
-  const parsed = flagReportSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({
-      error: "Invalid report flag",
-      details: parsed.error.flatten(),
-    });
-  }
+router.post(
+  "/:id/flags",
+  writeRateLimit,
+  requireDevice,
+  async (req, res, next) => {
+    const parsedId = reportIdSchema.safeParse(req.params.id);
+    if (!parsedId.success) {
+      return res.status(400).json({ error: "Invalid report ID" });
+    }
+    const parsed = flagReportSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: "Invalid report flag",
+        details: parsed.error.flatten(),
+      });
+    }
 
-  try {
-    const flagged = await flagReport(
-      parsedId.data,
-      parsed.data.reason,
-      deviceToken(req),
-    );
-    if (!flagged) return res.status(404).json({ error: "Report not found" });
-    return res.status(202).json({ status: "received" });
-  } catch (error) {
-    return next(error);
-  }
-});
+    try {
+      const flagged = await flagReport(
+        parsedId.data,
+        parsed.data.reason,
+        deviceToken(req),
+      );
+      if (!flagged) return res.status(404).json({ error: "Report not found" });
+      return res.status(202).json({ status: "received" });
+    } catch (error) {
+      return next(error);
+    }
+  },
+);
 
 export default router;
