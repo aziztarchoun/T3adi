@@ -17,6 +17,12 @@ export const pool = new Pool({
   connectionTimeoutMillis: 5_000,
 });
 
+// An idle connection breaks when the database restarts. Without a listener,
+// that would stop the whole API. The pool opens a new one when needed.
+pool.on("error", (error) => {
+  console.error("Lost a database connection:", error.message);
+});
+
 export async function closeDatabase() {
   await pool.end();
 }

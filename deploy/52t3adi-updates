@@ -1,0 +1,8 @@
+// Copy to /etc/apt/apt.conf.d/ on the server.
+// Security updates of the system are on by default. This adds Docker's own.
+Unattended-Upgrade::Origins-Pattern {
+  "origin=Docker";
+};
+// Restart when an update needs it, at a quiet hour. The site comes back alone.
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:30";
