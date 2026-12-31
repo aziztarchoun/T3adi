@@ -47,7 +47,8 @@ const LABEL_FONTS = [
 ];
 
 const routeColors: Record<RouteOptionDto["riskLabel"], string> = {
-  low: "#16a34a",
+  // Not green: having few or no reports doesn't make a road safe.
+  low: "#0F283C",
   moderate: "#f59e0b",
   high: "#dc2626",
 };
@@ -582,14 +583,10 @@ export default memo(function MapView({
       const start = selectedRoute.geometry[0];
       const end = selectedRoute.geometry[selectedRoute.geometry.length - 1];
       if (start && end) {
-        const addEndpoint = (
-          label: string,
-          color: string,
-          coordinates: [number, number],
-        ) => {
+        const addEndpoint = (label: string, coordinates: [number, number]) => {
           const element = document.createElement("div");
           element.className = "t3adi-pin-wrapper";
-          element.innerHTML = `<span class="t3adi-route-endpoint" style="--endpoint-color:${color}">${label}</span>`;
+          element.innerHTML = `<span class="t3adi-route-endpoint">${label}</span>`;
           const marker = new maplibregl.Marker({
             element,
             anchor: "center",
@@ -599,8 +596,8 @@ export default memo(function MapView({
           endpointMarkersRef.current.push(marker);
         };
         // While driving, the start marker would cover the car.
-        if (!driving) addEndpoint("A", "#0f283c", [start[1], start[0]]);
-        addEndpoint("B", "#03ab82", [end[1], end[0]]);
+        if (!driving) addEndpoint("A", [start[1], start[0]]);
+        addEndpoint("B", [end[1], end[0]]);
       }
     }
   }, [routes, routeIndex, selectedRoute, mapReady, driving]);
