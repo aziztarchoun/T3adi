@@ -65,6 +65,23 @@ export interface DeviceBlockedDto {
 }
 export const DEVICE_BLOCKED = "device_blocked";
 
+/** Code of the answer to a vote or passage from too far away, status 403. */
+export const TOO_FAR = "too_far";
+/** Code of the answer about a report that left the map, status 409. */
+export const REPORT_ENDED = "report_ended";
+
+/**
+ * How near a report someone must be to answer about it. Nobody should answer
+ * while driving, so it leaves room to stop after passing the hazard.
+ */
+export const ANSWER_RADIUS_METERS = 2_000;
+
+/**
+ * The same answer from the same person changes nothing for this long. After
+ * that they may have driven past again.
+ */
+export const SAME_ANSWER_SECONDS = 60 * 60;
+
 /** 90 days: after that, no type of report is shown any more. */
 export const MAX_REPORT_AGE_SECONDS = 90 * 24 * 60 * 60;
 
@@ -90,6 +107,9 @@ export const castVoteSchema = z
   .object({
     vote: z.enum([...CONFIRMATION_VOTES, "passage"]),
     vehicle: z.enum(PASSAGE_VEHICLES).optional(),
+    /** Where the person is: only to check the distance, and never stored. */
+    lat: z.number().min(-90).max(90),
+    lng: z.number().min(-180).max(180),
   })
   .refine(({ vote, vehicle }) => !vehicle || vote === "passage", {
     message: "Only a passage has a vehicle",

@@ -307,9 +307,9 @@ describe("reports API", () => {
     expect(same.report.confidence).toBe("confirmed");
     expect(minutesOld(same.report.lastConfirmedAt)).toBe(300);
 
-    // A flood seen now is not the one from five hours ago.
+    // Still on the map, so a flood seen now there is the same one.
     const current = await send("c", { type: "flooding" });
-    expect(current.report.id).not.toBe(late.report.id);
+    expect(current.report.id).toBe(late.report.id);
     expect(minutesOld(current.report.lastConfirmedAt)).toBe(0);
 
     // A late confirmation doesn't make a newer report look older.
@@ -471,7 +471,8 @@ describe("reports API", () => {
     const baseUrl = await startServer();
 
     const listResponse = await fetch(`${baseUrl}/api/reports`);
-    const reports = (await listResponse.json()) as Array<{ id: string }>;
+    const reports = (await listResponse.json()) as ReportDto[];
+    const { lat, lng } = reports[0];
     const response = await fetch(
       `${baseUrl}/api/reports/${reports[0].id}/confirmations`,
       {
@@ -480,7 +481,7 @@ describe("reports API", () => {
           "Content-Type": "application/json",
           "X-Device-Token": randomUUID(),
         },
-        body: JSON.stringify({ vote: "still_there" }),
+        body: JSON.stringify({ vote: "still_there", lat, lng }),
       },
     );
     const updated = (await response.json()) as Record<string, unknown>;
@@ -536,7 +537,7 @@ describe("reports API", () => {
           severity: "blocked",
         }),
       });
-      const created = (await createdResponse.json()) as { id: string };
+      const created = (await createdResponse.json()) as ReportDto;
       expect(createdResponse.status).toBe(201);
 
       const voteResponse = await fetch(
@@ -547,7 +548,11 @@ describe("reports API", () => {
             "Content-Type": "application/json",
             "X-Device-Token": "route-hazard-test",
           },
-          body: JSON.stringify({ vote: "still_there" }),
+          body: JSON.stringify({
+            vote: "still_there",
+            lat: created.lat,
+            lng: created.lng,
+          }),
         },
       );
       expect(voteResponse.status).toBe(200);

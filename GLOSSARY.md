@@ -20,6 +20,10 @@ _Avoid_: Risk, confidence, status
 A person's statement that they got through at the place of a **Report**, at a given time, and optionally in what kind of vehicle: a car or a high vehicle. It is evidence against the **Report**, but does not end it.
 _Avoid_: Passable report, safe report, "safe road"
 
+**Answer**:
+What a person says about an existing **Report**: a **Vote** or a **Passage**. Each person has one at a time, the latest, and must be near the **Report** to give it.
+_Avoid_: Reaction, comment
+
 **Vote**:
 A person's answer about whether the **Hazard** of an existing **Report** is still there: **Still there** or **Cleared**.
 _Avoid_: Dispute, contestation

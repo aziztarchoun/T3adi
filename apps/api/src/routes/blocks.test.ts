@@ -146,9 +146,9 @@ describe("a device with reports hidden by flags", () => {
     const { lat, lng } = other;
     await daysLeft(await sendReport(device, { lat, lng }));
     for (const body of [
-      { vote: "still_there" },
-      { vote: "cleared" },
-      { vote: "passage", vehicle: "car" },
+      { vote: "still_there", lat, lng },
+      { vote: "cleared", lat, lng },
+      { vote: "passage", vehicle: "car", lat, lng },
     ]) {
       await daysLeft(await post(`/${other.id}/confirmations`, body, device));
     }

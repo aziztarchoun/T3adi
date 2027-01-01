@@ -1,14 +1,17 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
+  ANSWER_RADIUS_METERS,
   CONFIRMATION_VOTES,
   PASSAGE_VEHICLES,
   type CastVoteInput,
   type ReportDto,
 } from "@road-safety-map/shared";
-import { castReportVote, flagReport } from "../api/reports";
+import { castReportVote, flagReport, ReportEndedError } from "../api/reports";
+import { metersBetween, type LatLng } from "../hooks/useUserLocation";
 import type { Language, Translation } from "../i18n";
 import { colon, formatConfidence, formatReportAge } from "../utils/format";
+import { currentAnswer, rememberAnswer } from "../utils/myAnswers";
 import BottomSheet from "./BottomSheet";
 
 const WEB_BASE_URL =
@@ -22,6 +25,9 @@ interface ReportDetailsSheetProps {
   report: ReportDto;
   language: Language;
   copy: Translation;
+  /** Answers are only taken from people near the report. */
+  userLocation: LatLng | null;
+  onLocationRequest: () => void;
   onClose: () => void;
   onUpdated: (report: ReportDto) => void;
   onFlagged: () => void;
@@ -47,30 +53,47 @@ export default function ReportDetailsSheet({
   report,
   language,
   copy,
+  userLocation,
+  onLocationRequest,
   onClose,
   onUpdated,
   onFlagged,
   onToast,
   onError,
 }: ReportDetailsSheetProps) {
-  const [selectedVote, setSelectedVote] = useState<
-    CastVoteInput["vote"] | null
-  >(null);
-  const [vehicle, setVehicle] = useState<CastVoteInput["vehicle"]>();
+  const [isChanging, setIsChanging] = useState(false);
+  // Once cleared, the only news is that the hazard is back.
+  const isCleared = report.status === "resolved";
+  const answer = isCleared ? null : currentAnswer(report);
+  const isNear =
+    userLocation !== null &&
+    metersBetween(userLocation, report) <= ANSWER_RADIUS_METERS;
   const queryClient = useQueryClient();
 
   const voteMutation = useMutation({
-    mutationFn: (answer: CastVoteInput) => castReportVote(report.id, answer),
-    onSuccess: (updatedReport, answer) => {
+    mutationFn: async (given: Pick<CastVoteInput, "vote" | "vehicle">) => {
+      if (!userLocation) throw new Error("No position");
+      const { lat, lng } = userLocation;
+      return castReportVote(report.id, { ...given, lat, lng });
+    },
+    onSuccess: (updatedReport, given) => {
+      // The server ignores it if someone cleared the report in the meantime.
+      if (updatedReport.status === "active") {
+        rememberAnswer(updatedReport, given);
+      }
+      setIsChanging(false);
       onUpdated(updatedReport);
-      setSelectedVote(answer.vote);
-      setVehicle(answer.vehicle);
       void queryClient.invalidateQueries({ queryKey: ["reports"] });
       // The message would cover the question about the vehicle, which already
       // shows that the passage was saved.
-      if (answer.vote !== "passage" || answer.vehicle) onToast("vote-success");
+      if (given.vote !== "passage" || given.vehicle) onToast("vote-success");
     },
-    onError,
+    onError: (error) => {
+      if (error instanceof ReportEndedError) {
+        void queryClient.invalidateQueries({ queryKey: ["reports"] });
+      }
+      onError(error);
+    },
   });
 
   const flagMutation = useMutation({
@@ -179,72 +202,116 @@ export default function ReportDetailsSheet({
           )}
         </div>
 
-        {/* Votes */}
+        {/* Answers */}
         <div className="flex flex-col gap-2.5">
-          <h3
-            style={{ fontFamily: "var(--font-display)" }}
-            className="text-[18px] font-bold leading-snug text-[#0F283C]"
-          >
-            {copy.votePrompt}
-          </h3>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            {CONFIRMATION_VOTES.map((vote) => (
-              <button
-                key={vote}
-                type="button"
-                disabled={voteMutation.isPending}
-                onClick={() => voteMutation.mutate({ vote })}
-                aria-pressed={selectedVote === vote}
-                className={answerClass(selectedVote === vote)}
-              >
-                {copy.voteLabel[vote]}
-              </button>
-            ))}
-            <button
-              type="button"
-              disabled={voteMutation.isPending}
-              onClick={() => voteMutation.mutate({ vote: "passage" })}
-              aria-pressed={selectedVote === "passage"}
-              className={`col-span-2 ${answerClass(selectedVote === "passage")}`}
-            >
-              {copy.passage}
-            </button>
-          </div>
-
-          <div role="status">
-            {selectedVote === "passage" && (
-              <div
-                role="group"
-                aria-labelledby="passage-vehicle"
-                className="grid grid-cols-2 gap-2.5"
-              >
-                <p
-                  id="passage-vehicle"
-                  className="col-span-2 text-[15px] leading-snug text-[#0F283C]"
-                >
-                  {copy.passageVehiclePrompt}
-                </p>
-                {PASSAGE_VEHICLES.map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    disabled={voteMutation.isPending}
-                    onClick={() =>
-                      voteMutation.mutate({
-                        vote: "passage",
-                        vehicle: option,
-                      })
-                    }
-                    aria-pressed={vehicle === option}
-                    className={answerClass(vehicle === option)}
+          <div role="status" className="flex flex-col gap-2.5 empty:hidden">
+            {answer && !isChanging && (
+              <>
+                <div className="flex min-h-[52px] items-center justify-between gap-3 rounded-[14px] border-2 border-[#0F283C] bg-[#FFF4D6] py-1 pe-1 ps-3.5">
+                  <p className="py-1.5 text-[15.5px] leading-snug text-[#0F283C]">
+                    {copy.myAnswer}
+                    {colon(language)}
+                    <strong>
+                      {answer.vote === "passage"
+                        ? copy.passage
+                        : copy.voteLabel[answer.vote]}
+                      {answer.vehicle &&
+                        ` (${copy.vehicleLabel[answer.vehicle]})`}
+                    </strong>
+                  </p>
+                  {isNear && (
+                    <button
+                      type="button"
+                      onClick={() => setIsChanging(true)}
+                      className="min-h-11 shrink-0 rounded-[10px] px-2.5 text-[15px] font-semibold text-[#0F283C] underline underline-offset-2 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0F283C]"
+                    >
+                      {copy.changeAnswer}
+                    </button>
+                  )}
+                </div>
+                {isNear && answer.vote === "passage" && !answer.vehicle && (
+                  <div
+                    role="group"
+                    aria-labelledby="passage-vehicle"
+                    className="grid grid-cols-2 gap-2.5"
                   >
-                    {copy.vehicleLabel[option]}
-                  </button>
-                ))}
-              </div>
+                    <p
+                      id="passage-vehicle"
+                      className="col-span-2 text-[15px] leading-snug text-[#0F283C]"
+                    >
+                      {copy.passageVehiclePrompt}
+                    </p>
+                    {PASSAGE_VEHICLES.map((vehicle) => (
+                      <button
+                        key={vehicle}
+                        type="button"
+                        disabled={voteMutation.isPending}
+                        onClick={() =>
+                          voteMutation.mutate({ vote: "passage", vehicle })
+                        }
+                        className={answerClass(false)}
+                      >
+                        {copy.vehicleLabel[vehicle]}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
             )}
           </div>
+
+          {(!answer || isChanging) && (
+            <>
+              <h3
+                style={{ fontFamily: "var(--font-display)" }}
+                className="text-[18px] font-bold leading-snug text-[#0F283C]"
+              >
+                {copy.votePrompt}
+              </h3>
+              {isNear ? (
+                <div className="grid grid-cols-2 gap-2.5">
+                  {CONFIRMATION_VOTES.filter(
+                    (vote) => !isCleared || vote === "still_there",
+                  ).map((vote) => (
+                    <button
+                      key={vote}
+                      type="button"
+                      disabled={voteMutation.isPending}
+                      onClick={() => voteMutation.mutate({ vote })}
+                      aria-pressed={answer?.vote === vote}
+                      className={`${isCleared ? "col-span-2 " : ""}${answerClass(answer?.vote === vote)}`}
+                    >
+                      {copy.voteLabel[vote]}
+                    </button>
+                  ))}
+                  {!isCleared && (
+                    <button
+                      type="button"
+                      disabled={voteMutation.isPending}
+                      onClick={() => voteMutation.mutate({ vote: "passage" })}
+                      aria-pressed={answer?.vote === "passage"}
+                      className={`col-span-2 ${answerClass(answer?.vote === "passage")}`}
+                    >
+                      {copy.passage}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <p className="text-[15px] leading-snug text-[#4B5B68]">
+                  {userLocation ? copy.answerTooFar : copy.answerNeedsLocation}
+                </p>
+              )}
+              {!userLocation && (
+                <button
+                  type="button"
+                  onClick={onLocationRequest}
+                  className={answerClass(false)}
+                >
+                  {copy.allowLocation}
+                </button>
+              )}
+            </>
+          )}
 
           <button
             type="button"

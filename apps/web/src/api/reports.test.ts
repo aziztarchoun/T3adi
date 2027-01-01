@@ -6,7 +6,9 @@ import {
   DeviceBlockedError,
   flagReport,
   NoRouteError,
+  ReportEndedError,
   ServiceUnavailableError,
+  TooFarError,
 } from "./reports";
 
 const trip = {
@@ -26,7 +28,7 @@ describe("a blocked device", () => {
   const writes = [
     () =>
       createReport({ lat: 36, lng: 10, type: "other", severity: "caution" }),
-    () => castReportVote("id", { vote: "cleared" }),
+    () => castReportVote("id", { vote: "cleared", lat: 36, lng: 10 }),
     () => flagReport("id", { reason: "spam" }),
   ];
 
@@ -45,6 +47,21 @@ describe("a blocked device", () => {
       answerWith(403);
       await expect(write()).rejects.not.toBeInstanceOf(DeviceBlockedError);
     }
+  });
+});
+
+describe("a refused answer", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ["too_far", 403, TooFarError],
+    ["report_ended", 409, ReportEndedError],
+  ])("says why: %s", async (code, status, expected) => {
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(Response.json({ code }, { status })),
+    );
+    const answer = { vote: "cleared", lat: 36, lng: 10 } as const;
+    await expect(castReportVote("id", answer)).rejects.toBeInstanceOf(expected);
   });
 });
 
