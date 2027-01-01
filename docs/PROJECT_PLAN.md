@@ -86,9 +86,26 @@ made, a Still there, or another Report that joined it.
 
 ### Joining Reports
 
-A new Report joins an existing one of the same type within 75 m and 30 minutes,
-and counts as a Still there. A Report saved without signal counts from the time
-it was made, not the time it was sent.
+A new Report joins an existing one of the same type within 75 m that is still on
+the map, and counts as a Still there. A worse Severity replaces the earlier one;
+a milder one only does if it comes from the same person. A Report saved without
+signal counts from the time it was made, not the time it was sent.
+
+### Answering
+
+`docs/test-plan-answers.md` lists every case and the test that covers it.
+
+- Each person has one answer per Report, the latest.
+- Repeating the same answer changes nothing for an hour, unless someone else
+  said something different since. Otherwise one person could keep a Report
+  fresh, or contested, by tapping.
+- Answers are only taken within 2 km of the Report. Nobody should answer while
+  driving, so this leaves room to stop first. The position is used for the check
+  and not stored. A phone can lie about its position: this stops mistakes and
+  idle taps, not someone determined.
+- Flags are taken from anywhere.
+- A Cleared report only takes Still there. A Report that left the map takes no
+  answers.
 
 ### Confidence
 

@@ -4,7 +4,7 @@ import type {
   FlagReportInput,
   ReportDto,
 } from "@road-safety-map/shared";
-import { DEVICE_BLOCKED } from "@road-safety-map/shared";
+import { DEVICE_BLOCKED, REPORT_ENDED, TOO_FAR } from "@road-safety-map/shared";
 import type {
   ReportSeverity,
   ReportType,
@@ -43,8 +43,16 @@ export class DeviceBlockedError extends Error {
   }
 }
 
+/** The person is not near the report they answer about. */
+export class TooFarError extends Error {}
+
+/** The report expired or was cleared, and is no longer on the map. */
+export class ReportEndedError extends Error {}
+
 async function writeError(response: Response, fallback: string) {
   const body = await response.json().catch(() => null);
+  if (body?.code === TOO_FAR) return new TooFarError("Too far");
+  if (body?.code === REPORT_ENDED) return new ReportEndedError("Report ended");
   return body?.code === DEVICE_BLOCKED
     ? new DeviceBlockedError(body.until)
     : new Error(body?.error ?? fallback);

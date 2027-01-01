@@ -127,6 +127,13 @@ export const translations = {
     loading: "جاري تحميل البلاغات...",
     loadError: "تعذّر تحميل البلاغات. تحقّق من اتصالك.",
     reportSuccess: "تم إرسال البلاغ بنجاح.",
+    myAnswer: "إجابتك",
+    changeAnswer: "بدّلها",
+    answerTooFar: "تنجّم تجاوب كان كي تكون قريب من الخطر، في حدود 2 كم.",
+    answerNeedsLocation:
+      "فعّل موقعك باش تجاوب: الإجابات تكون كان من بلاصة قريبة.",
+    reportEnded: "انتهى هذا البلاغ ولم يعد على الخريطة.",
+    sendError: "تعذّر الإرسال. حاول مرة أخرى.",
     voteSuccess: "تم حفظ إجابتك.",
     reportError: "تعذر إرسال البلاغ. حاول مرة أخرى.",
     flagReport: "التبليغ عن بلاغ كاذب أو مسيء",
@@ -237,6 +244,7 @@ export const translations = {
               "البلاغات دون اتصال",
               "تنتظر على هاتفك وتُرسل عندما يعود الاتصال.",
             ],
+            ["إجاباتك الأخيرة", "لنعرض عليك ما أجبت به، لمدّة ساعة."],
             ["إعداداتك", "لغتك مثلًا."],
           ],
         },
@@ -246,6 +254,10 @@ export const translations = {
             "فقط إذا سمحت بالموقع. عندها يتابع التطبيق موقعك ما دام مفتوحًا، لكنه لا يرسله إلا في هذه الحالات:",
           items: [
             ["عندما ترسل بلاغًا", "موقعك الدقيق."],
+            [
+              "عندما تجاوب على بلاغ",
+              "موقعك الدقيق، للتأكد من أنك قريب فقط. لا نحتفظ به.",
+            ],
             [
               "عندما تطلب مسارًا من مكانك",
               "موقعك الدقيق. أثناء السياقة مع التنبيهات، يُرسل من جديد إذا خرجت عن الطريق.",
@@ -502,6 +514,14 @@ export const translations = {
     loadError:
       "Impossible de charger les signalements. Vérifiez votre connexion.",
     reportSuccess: "Signalement envoyé.",
+    myAnswer: "Votre réponse",
+    changeAnswer: "Modifier",
+    answerTooFar:
+      "Vous pouvez répondre seulement près du danger, à moins de 2 km.",
+    answerNeedsLocation:
+      "Activez votre position pour répondre : il faut être près du danger.",
+    reportEnded: "Ce signalement est terminé et n'est plus sur la carte.",
+    sendError: "Envoi impossible. Réessayez.",
     voteSuccess: "Réponse enregistrée.",
     reportError: "Impossible d'envoyer le signalement. Réessayez.",
     flagReport: "Signaler un contenu faux ou abusif",
@@ -621,6 +641,10 @@ export const translations = {
               "Les signalements faits hors ligne",
               "Ils attendent sur votre téléphone et partent au retour de la connexion.",
             ],
+            [
+              "Vos réponses récentes",
+              "Pour vous montrer ce que vous avez répondu, pendant une heure.",
+            ],
             ["Vos réglages", "Votre langue, par exemple."],
           ],
         },
@@ -630,6 +654,10 @@ export const translations = {
             "Seulement si vous autorisez la localisation. L'application suit alors votre position tant qu'elle est ouverte, mais ne l'envoie que dans ces cas :",
           items: [
             ["Vous faites un signalement", "Votre position exacte."],
+            [
+              "Vous répondez à un signalement",
+              "Votre position exacte, seulement pour vérifier que vous êtes à côté. Nous ne la gardons pas.",
+            ],
             [
               "Vous demandez un itinéraire depuis votre position",
               "Votre position exacte. En mode conduite, elle est renvoyée si vous quittez l'itinéraire.",
@@ -893,6 +921,13 @@ export const translations = {
     loading: "Loading reports...",
     loadError: "Could not load the reports. Check your connection.",
     reportSuccess: "Report sent successfully.",
+    myAnswer: "Your answer",
+    changeAnswer: "Change",
+    answerTooFar: "You can only answer near the hazard, within 2 km.",
+    answerNeedsLocation:
+      "Turn on your location to answer: you need to be near the hazard.",
+    reportEnded: "This report has ended and is no longer on the map.",
+    sendError: "Could not be sent. Try again.",
     voteSuccess: "Answer saved.",
     reportError: "The report could not be sent. Try again.",
     flagReport: "Flag as false or abusive",
@@ -1006,6 +1041,10 @@ export const translations = {
               "They wait on your phone and are sent when the connection is back.",
             ],
             ["Your settings", "Your language, for example."],
+            [
+              "Your recent answers",
+              "To show you what you answered, for an hour.",
+            ],
           ],
         },
         {
@@ -1014,6 +1053,10 @@ export const translations = {
             "Only if you allow location. The app then follows your position while it is open, but sends it only in these cases:",
           items: [
             ["You make a report", "Your exact position."],
+            [
+              "You answer about a report",
+              "Your exact position, only to check that you are near. We don't keep it.",
+            ],
             [
               "You ask for a route from where you are",
               "Your exact position. In drive mode, it is sent again if you leave the route.",

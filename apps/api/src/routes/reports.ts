@@ -11,8 +11,10 @@ import {
   DEVICE_BLOCKED,
   type DeviceBlockedDto,
   flagReportSchema,
+  REPORT_ENDED,
   REPORT_SEVERITIES,
   REPORT_TYPES,
+  TOO_FAR,
 } from "@road-safety-map/shared";
 import { writeRateLimit } from "../middleware/writeRateLimit.js";
 import {
@@ -21,6 +23,8 @@ import {
   DeviceBlockedError,
   flagReport,
   listReports,
+  ReportEndedError,
+  TooFarError,
 } from "../services/reports.js";
 
 const router = Router();
@@ -162,7 +166,18 @@ router.post(
   },
 );
 
-const refuseBlockedDevice: ErrorRequestHandler = (error, _req, res, next) => {
+const refuseWrite: ErrorRequestHandler = (error, _req, res, next) => {
+  if (error instanceof TooFarError) {
+    return res
+      .status(403)
+      .json({ error: "Too far from the report", code: TOO_FAR });
+  }
+  if (error instanceof ReportEndedError) {
+    return res.status(409).json({
+      error: "The report is no longer on the map",
+      code: REPORT_ENDED,
+    });
+  }
   if (!(error instanceof DeviceBlockedError)) return next(error);
   const body: DeviceBlockedDto = {
     error: "This device can't send anything for now",
@@ -171,6 +186,6 @@ const refuseBlockedDevice: ErrorRequestHandler = (error, _req, res, next) => {
   };
   return res.status(403).json(body);
 };
-router.use(refuseBlockedDevice);
+router.use(refuseWrite);
 
 export default router;

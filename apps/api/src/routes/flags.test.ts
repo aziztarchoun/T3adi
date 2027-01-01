@@ -54,6 +54,8 @@ function post(path: string, body: unknown, device: string) {
   });
 }
 
+const places = new Map<string, { lat: number; lng: number }>();
+
 async function report(device: string, extra: Record<string, unknown> = {}) {
   const response = await post(
     "",
@@ -68,11 +70,15 @@ async function report(device: string, extra: Record<string, unknown> = {}) {
     device,
   );
   expect(response.status).toBe(201);
-  return (await response.json()) as ReportDto;
+  const created = (await response.json()) as ReportDto;
+  places.set(created.id, { lat: created.lat, lng: created.lng });
+  return created;
 }
 
+/** Answers from the place of the report. */
 async function vote(id: string, answer: string, device: string) {
-  const response = await post(`/${id}/confirmations`, { vote: answer }, device);
+  const body = { vote: answer, ...places.get(id) };
+  const response = await post(`/${id}/confirmations`, body, device);
   expect(response.status).toBe(200);
   return (await response.json()) as ReportDto;
 }

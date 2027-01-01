@@ -11,7 +11,9 @@ import {
   createReport,
   DeviceBlockedError,
   NoRouteError,
+  ReportEndedError,
   ServiceUnavailableError,
+  TooFarError,
 } from "../api/reports";
 import {
   placeFromCoordinates,
@@ -28,6 +30,7 @@ import {
   useUserLocation,
 } from "../hooks/useUserLocation";
 import type { ReportBounds } from "../api/reports";
+import { rememberAnswer } from "../utils/myAnswers";
 import MapView from "../components/MapView";
 import MapHeader from "../components/MapHeader";
 import ReportForm from "../components/ReportForm";
@@ -75,7 +78,14 @@ export default function MapPage({ language, onLanguageChange }: MapPageProps) {
   const [reportFormOpen, setReportFormOpen] = useState(false);
   const [selectedReport, setSelectedReport] = useState<ReportDto | null>(null);
   const [actionMessage, setActionMessage] = useState<
-    "success" | "vote-success" | "error" | "flag-success" | null
+    | "success"
+    | "vote-success"
+    | "flag-success"
+    | "error"
+    | "send-error"
+    | "too-far"
+    | "ended"
+    | null
   >(null);
   const [searchLocation, setSearchLocation] = useState<{
     lat: number;
@@ -140,14 +150,19 @@ export default function MapPage({ language, onLanguageChange }: MapPageProps) {
   });
   const copy = translations[language];
 
+  const isActionError =
+    actionMessage === "error" ||
+    actionMessage === "send-error" ||
+    actionMessage === "too-far" ||
+    actionMessage === "ended";
   useEffect(() => {
     if (!actionMessage) return;
     const timeout = window.setTimeout(
       () => setActionMessage(null),
-      actionMessage === "error" ? 4000 : 3000,
+      isActionError ? 4000 : 3000,
     );
     return () => window.clearTimeout(timeout);
-  }, [actionMessage]);
+  }, [actionMessage, isActionError]);
 
   useEffect(() => {
     const cleanup = registerOnlineFlush(({ blocked }) => {
@@ -223,6 +238,19 @@ export default function MapPage({ language, onLanguageChange }: MapPageProps) {
     }
   }
 
+  function handleAnswerError(error: Error) {
+    if (error instanceof DeviceBlockedError) {
+      handleWriteError(error);
+    } else if (error instanceof TooFarError) {
+      setActionMessage("too-far");
+    } else if (error instanceof ReportEndedError) {
+      setSelectedReport(null);
+      setActionMessage("ended");
+    } else {
+      setActionMessage("send-error");
+    }
+  }
+
   const createReportMutation = useMutation({
     mutationFn: async (input: Parameters<typeof createReport>[0]) => {
       if (!navigator.onLine) {
@@ -239,6 +267,8 @@ export default function MapPage({ language, onLanguageChange }: MapPageProps) {
         return;
       }
       void queryClient.invalidateQueries({ queryKey: ["reports"] });
+      // Reporting a hazard says that it is there.
+      rememberAnswer(result, { vote: "still_there" });
       setReportFormOpen(false);
       setActionMessage("success");
       setHighlightedPosition({ lat: result.lat, lng: result.lng });
@@ -824,6 +854,11 @@ export default function MapPage({ language, onLanguageChange }: MapPageProps) {
             report={selectedReport}
             language={language}
             copy={copy}
+            userLocation={userLocation}
+            onLocationRequest={() => {
+              setSelectedReport(null);
+              setLocationPromptOpen(true);
+            }}
             onClose={() => setSelectedReport(null)}
             onUpdated={(updated) => {
               setSelectedReport(updated);
@@ -843,7 +878,7 @@ export default function MapPage({ language, onLanguageChange }: MapPageProps) {
               if (isOnTrip && place) void planRoute(place, routeStart);
             }}
             onToast={setActionMessage}
-            onError={handleWriteError}
+            onError={handleAnswerError}
           />
         )}
 
@@ -887,13 +922,13 @@ export default function MapPage({ language, onLanguageChange }: MapPageProps) {
           <div
             role="status"
             className={`fixed left-4 right-4 z-[1900] mx-auto flex max-w-md items-center gap-[10px] rounded-[14px] px-[14px] py-3 text-[15px] font-semibold shadow-lg ${
-              actionMessage === "error"
+              isActionError
                 ? // At the top, so that the form it is about stays visible.
                   "top-4 bg-[#B91C1C] text-white"
                 : "bottom-[10.75rem] bg-[#15803D] text-white"
             }`}
           >
-            {actionMessage === "error" ? (
+            {isActionError ? (
               <svg
                 aria-hidden="true"
                 width="20"
@@ -923,13 +958,17 @@ export default function MapPage({ language, onLanguageChange }: MapPageProps) {
                 <path d="M20 6 9 17l-5-5" />
               </svg>
             )}
-            {actionMessage === "success"
-              ? copy.reportSuccess
-              : actionMessage === "vote-success"
-                ? copy.voteSuccess
-                : actionMessage === "flag-success"
-                  ? copy.flagSent
-                  : copy.reportError}
+            {
+              {
+                success: copy.reportSuccess,
+                "vote-success": copy.voteSuccess,
+                "flag-success": copy.flagSent,
+                error: copy.reportError,
+                "send-error": copy.sendError,
+                "too-far": copy.answerTooFar,
+                ended: copy.reportEnded,
+              }[actionMessage]
+            }
           </div>
         )}
 

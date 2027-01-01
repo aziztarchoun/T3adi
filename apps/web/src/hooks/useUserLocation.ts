@@ -42,7 +42,7 @@ export function isWithinTunisia({ lat, lng }: LatLng): boolean {
   );
 }
 
-function metersBetween(first: LatLng, second: LatLng) {
+export function metersBetween(first: LatLng, second: LatLng) {
   const y = (first.lat - second.lat) * 111_000;
   const x =
     (first.lng - second.lng) * 111_000 * Math.cos((first.lat * Math.PI) / 180);

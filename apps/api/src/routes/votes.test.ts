@@ -38,6 +38,8 @@ function post(path: string, body: unknown, device?: string) {
   });
 }
 
+const places = new Map<string, { lat: number; lng: number }>();
+
 async function report(device: string, extra: Record<string, unknown> = {}) {
   const response = await post(
     "",
@@ -52,9 +54,12 @@ async function report(device: string, extra: Record<string, unknown> = {}) {
     device,
   );
   expect(response.status).toBe(201);
-  return (await response.json()) as ReportDto;
+  const created = (await response.json()) as ReportDto;
+  places.set(created.id, { lat: created.lat, lng: created.lng });
+  return created;
 }
 
+/** Answers from the place of the report. */
 async function vote(
   id: string,
   answer: string,
@@ -63,7 +68,7 @@ async function vote(
 ) {
   const response = await post(
     `/${id}/confirmations`,
-    { vote: answer, vehicle },
+    { vote: answer, vehicle, ...places.get(id) },
     device,
   );
   expect(response.status).toBe(200);
@@ -126,7 +131,7 @@ describe("votes", () => {
 
   it("refreshes the age when the same person reports the hazard again", async () => {
     const place = { lat: 30.5 + Math.random() * 0.4, lng: 9.5 };
-    const first = await report("reporter", { ...place, ageSeconds: 1_200 });
+    const first = await report("reporter", { ...place, ageSeconds: 4_000 });
     const second = await report("reporter", place);
 
     expect(second.id).toBe(first.id);
@@ -167,7 +172,7 @@ describe("votes", () => {
       const { id } = await report("reporter");
       const response = await post(
         `/${id}/confirmations`,
-        { vote: answer },
+        { vote: answer, ...places.get(id) },
         "neighbour",
       );
       expect(response.status).toBe(400);
@@ -262,7 +267,8 @@ describe("passages", () => {
     { vote: "cleared", vehicle: "car" },
   ])("refuses $vote with $vehicle", async (answer) => {
     const { id } = await report("reporter");
-    const response = await post(`/${id}/confirmations`, answer, "driver");
+    const body = { ...answer, ...places.get(id) };
+    const response = await post(`/${id}/confirmations`, body, "driver");
     expect(response.status).toBe(400);
   });
 });

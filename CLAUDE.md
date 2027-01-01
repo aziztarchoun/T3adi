@@ -97,7 +97,9 @@ Routes are scored in `services/routes.ts` by severity × recency × level (confi
 
 A report is cleared (`status = 'resolved'`) by one "cleared" vote from its reporter, or two from other people since someone last vouched for it. It stays listed for an hour with `clearedAt`, but is not a hazard for routes or drive mode. A "still there" vote, or a new report at the same place within that hour, makes it active again.
 
-Near-duplicate reports (same type + within 75 m + within 30 minutes) are merged into a confirmation on the existing report rather than creating a new row.
+A report of the same type within 75 m of one that is still on the map joins it as a "still there" rather than creating a new row.
+
+Answers (votes and passages) need a position within 2 km, which is checked and not stored. The same answer from the same person changes nothing for an hour. All the cases are in `docs/test-plan-answers.md`, with their tests in `routes/answerRules.test.ts`.
 
 ### Frontend (`apps/web`)
 

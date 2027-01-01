@@ -1,14 +1,17 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
-import type {
-  CastVoteInput,
-  ConfidenceLevel,
-  CreateReportInput,
-  PassageVehicle,
-  ReportFlagReason,
-  ReportDto,
-  ReportStatus,
-  ReportType,
+import {
+  ANSWER_RADIUS_METERS,
+  type CastVoteInput,
+  type ConfidenceLevel,
+  type CreateReportInput,
+  type PassageVehicle,
+  REPORT_SEVERITIES,
+  type ReportDto,
+  type ReportFlagReason,
+  type ReportStatus,
+  type ReportType,
+  SAME_ANSWER_SECONDS,
 } from "@road-safety-map/shared";
 import { pool } from "../db/client.js";
 
@@ -47,6 +50,12 @@ export class DeviceBlockedError extends Error {
     super("Device blocked");
   }
 }
+
+/** The person is not near the report they answer about. */
+export class TooFarError extends Error {}
+
+/** The report expired, or was cleared more than an hour ago. */
+export class ReportEndedError extends Error {}
 
 export interface ReportBounds {
   south: number;
@@ -177,6 +186,53 @@ async function writingDevice(client: PoolClient, token: string) {
   return deviceId;
 }
 
+/**
+ * Saves a person's answer, which replaces their earlier one. Returns false
+ * when it only repeats it: nobody may keep a report fresh, or a passage
+ * recent, by tapping again. It counts again after an hour, or once someone
+ * else said something different.
+ */
+async function saveAnswer(
+  client: PoolClient,
+  reportId: string,
+  deviceId: string,
+  { vote, vehicle }: Pick<CastVoteInput, "vote" | "vehicle">,
+  ageSeconds = 0,
+) {
+  const repeated = await client.query(
+    `UPDATE confirmations mine SET vehicle = COALESCE($4, vehicle)
+     WHERE report_id = $1 AND device_id = $2 AND vote = $3
+       AND created_at >
+         now() - make_interval(secs => $5) - make_interval(secs => $6)
+       AND NOT EXISTS (
+         SELECT 1 FROM confirmations other
+         WHERE other.report_id = $1 AND other.device_id <> $2
+           AND other.vote <> $3 AND other.created_at >= mine.created_at
+       )`,
+    [
+      reportId,
+      deviceId,
+      vote,
+      vehicle ?? null,
+      ageSeconds,
+      SAME_ANSWER_SECONDS,
+    ],
+  );
+  if (repeated.rowCount) return false;
+  await client.query(
+    // A late report must not replace an answer given after it.
+    `INSERT INTO confirmations
+       (id, report_id, device_id, vote, vehicle, created_at)
+     VALUES ($1, $2, $3, $4, $5, now() - make_interval(secs => $6))
+     ON CONFLICT (report_id, device_id)
+     DO UPDATE SET vote = EXCLUDED.vote, vehicle = EXCLUDED.vehicle,
+       created_at = EXCLUDED.created_at
+     WHERE confirmations.created_at <= EXCLUDED.created_at`,
+    [randomUUID(), reportId, deviceId, vote, vehicle ?? null, ageSeconds],
+  );
+  return true;
+}
+
 const reportSelect = `
   SELECT
     r.id,
@@ -252,17 +308,27 @@ export async function createReport(
     const deviceId = await writingDevice(client, deviceToken);
     // Reports saved offline arrive late: they count from when they were made.
     const ageSeconds = input.ageSeconds ?? 0;
-    // One that was just cleared comes back, however old it is. A late report
-    // from before the clearing joins it too, but leaves it cleared.
-    const duplicate = await client.query<{ id: string }>(
-      `SELECT id
-       FROM reports
+    // One hazard is one report for as long as it is on the map. One that was
+    // just cleared comes back. A late report from before the clearing joins it
+    // too, but leaves it cleared.
+    const duplicate = await client.query<{
+      id: string;
+      severity: ReportDto["severity"];
+      is_reporter: boolean;
+      /** Nobody vouched for it, or cleared it, after this report was made. */
+      is_latest: boolean;
+      is_cleared: boolean;
+    }>(
+      `SELECT id, severity, reporter_device_id = $5 AS is_reporter,
+         GREATEST(created_at, last_confirmed_at, resolved_at) <=
+           now() - make_interval(secs => $4) AS is_latest,
+         status = 'resolved' AS is_cleared
+       FROM reports r
        WHERE type = $1
          AND created_at <=
            now() - make_interval(secs => $4) + interval '30 minutes'
          AND (
-           (status = 'active' AND created_at >=
-             now() - make_interval(secs => $4) - interval '30 minutes')
+           (status = 'active' AND ${NOT_EXPIRED_SQL})
            OR (status = 'resolved' AND resolved_at >
              now() - make_interval(secs => $4) - ${CLEARED_VISIBLE_SQL})
          )
@@ -274,40 +340,54 @@ export async function createReport(
        ORDER BY (status = 'active') DESC, created_at DESC
        LIMIT 1
        FOR UPDATE`,
-      [input.type, input.lng, input.lat, ageSeconds],
+      [input.type, input.lng, input.lat, ageSeconds, deviceId],
     );
 
     if (duplicate.rows[0]) {
-      await client.query(
-        // A late report must not replace a vote made after it.
-        `INSERT INTO confirmations (id, report_id, device_id, vote, created_at)
-         VALUES ($1, $2, $3, 'still_there', now() - make_interval(secs => $4))
-         ON CONFLICT (report_id, device_id)
-         DO UPDATE SET vote = 'still_there', vehicle = NULL,
-           created_at = EXCLUDED.created_at
-         WHERE confirmations.created_at <= EXCLUDED.created_at`,
-        [randomUUID(), duplicate.rows[0].id, deviceId, ageSeconds],
+      const existing = duplicate.rows[0];
+      const counts = await saveAnswer(
+        client,
+        existing.id,
+        deviceId,
+        { vote: "still_there" },
+        ageSeconds,
       );
-      await client.query(
-        `UPDATE reports
-         SET last_confirmed_at =
-           GREATEST(last_confirmed_at, now() - make_interval(secs => $2))
-         WHERE id = $1`,
-        [duplicate.rows[0].id, ageSeconds],
-      );
+      if (counts) {
+        await client.query(
+          `UPDATE reports
+           SET last_confirmed_at =
+             GREATEST(last_confirmed_at, now() - make_interval(secs => $2))
+           WHERE id = $1`,
+          [existing.id, ageSeconds],
+        );
+      }
+      // The latest word on severity wins when it is worse, or when it corrects
+      // one's own report. Nobody can weaken someone else's warning.
+      const isWorse =
+        REPORT_SEVERITIES.indexOf(input.severity) >
+        REPORT_SEVERITIES.indexOf(existing.severity);
+      if (
+        existing.is_latest &&
+        (isWorse || existing.is_reporter || existing.is_cleared)
+      ) {
+        await client.query("UPDATE reports SET severity = $2 WHERE id = $1", [
+          existing.id,
+          input.severity,
+        ]);
+      }
       await client.query(
         `UPDATE reports
          SET status = 'active', resolved_at = NULL
          WHERE id = $1 AND status = 'resolved'
            AND resolved_at < now() - make_interval(secs => $2)`,
-        [duplicate.rows[0].id, ageSeconds],
+        [existing.id, ageSeconds],
       );
-      const existing = await client.query<ReportRow>(
+      const joined = await client.query<ReportRow>(
         `${reportSelect} WHERE r.id = $1 GROUP BY r.id`,
-        [duplicate.rows[0].id],
+        [existing.id],
       );
       await client.query("COMMIT");
-      return toReportDto(existing.rows[0]);
+      return toReportDto(joined.rows[0]);
     }
 
     const id = randomUUID();
@@ -354,26 +434,39 @@ export async function castVote(
   try {
     await client.query("BEGIN");
     const deviceId = await writingDevice(client, deviceToken);
-    const reportRow = await client.query<{ reporter_device_id: string }>(
+    const reportRow = await client.query<{
+      reporter_device_id: string;
+      is_cleared: boolean;
+      has_ended: boolean;
+      is_near: boolean;
+    }>(
       // Locked, so that two people clearing it at once count each other.
-      "SELECT reporter_device_id FROM reports WHERE id = $1 FOR UPDATE",
-      [reportId],
+      `SELECT reporter_device_id,
+         status = 'resolved' AS is_cleared,
+         (status = 'active' AND NOT (${NOT_EXPIRED_SQL}))
+           OR (status = 'resolved'
+             AND resolved_at <= now() - ${CLEARED_VISIBLE_SQL}) AS has_ended,
+         ST_DWithin(
+           location, ST_SetSRID(ST_MakePoint($2, $3), 4326)::geography, $4
+         ) AS is_near
+       FROM reports r WHERE id = $1 FOR UPDATE`,
+      [reportId, input.lng, input.lat, ANSWER_RADIUS_METERS],
     );
     if (!reportRow.rows[0]) {
       await client.query("ROLLBACK");
       return null;
     }
 
-    await client.query(
-      `INSERT INTO confirmations (id, report_id, device_id, vote, vehicle)
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (report_id, device_id)
-       DO UPDATE SET vote = EXCLUDED.vote, vehicle = EXCLUDED.vehicle,
-         created_at = now()`,
-      [randomUUID(), reportId, deviceId, input.vote, input.vehicle ?? null],
-    );
+    if (reportRow.rows[0].has_ended) throw new ReportEndedError();
+    if (!reportRow.rows[0].is_near) throw new TooFarError();
 
-    if (input.vote === "still_there") {
+    // Once the hazard is gone, the only news is that it is back. Anything else
+    // would replace the "cleared" of the person who said so.
+    const counts =
+      (!reportRow.rows[0].is_cleared || input.vote === "still_there") &&
+      (await saveAnswer(client, reportId, deviceId, input));
+
+    if (counts && input.vote === "still_there") {
       // A cleared report is current again. A hidden one stays hidden, but is
       // no longer cleared if it is restored.
       await client.query(
@@ -383,7 +476,7 @@ export async function castVote(
          WHERE id = $1`,
         [reportId],
       );
-    } else if (input.vote === "cleared") {
+    } else if (counts && input.vote === "cleared") {
       // The original reporter can clear the report alone; anyone else
       // needs two people, since the last time someone vouched for it.
       const isReporter = reportRow.rows[0].reporter_device_id === deviceId;
