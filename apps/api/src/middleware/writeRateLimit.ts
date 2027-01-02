@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { RequestHandler } from "express";
+import type { Request, RequestHandler } from "express";
 
 type RateEntry = {
   count: number;
@@ -17,13 +17,24 @@ function identity(rawIdentity: string) {
   return createHash("sha256").update(rawIdentity).digest("hex");
 }
 
+/**
+ * Behind several proxies, req.ip can be a proxy that many visitors share, and
+ * they would use up each other's limit. CLIENT_IP_HEADER names the header where
+ * the host puts the visitor's address. Only set it if the host replaces what
+ * visitors send in that header, or they could fake it.
+ */
+function clientIp(req: Request) {
+  const header = process.env.CLIENT_IP_HEADER;
+  return (header && req.get(header)?.trim()) || req.ip;
+}
+
 export const writeRateLimit: RequestHandler = (req, res, next) => {
   const windowMs = setting("RATE_LIMIT_WINDOW_MINUTES", 15) * 60_000;
   const maxWrites = setting("RATE_LIMIT_MAX_WRITES", 20);
   const now = Date.now();
   const deviceToken = req.get("x-device-token")?.trim();
   const identities = [
-    { key: identity(`ip:${req.ip}`), max: maxWrites * 5 },
+    { key: identity(`ip:${clientIp(req)}`), max: maxWrites * 5 },
     ...(deviceToken
       ? [{ key: identity(`device:${deviceToken}`), max: maxWrites }]
       : []),

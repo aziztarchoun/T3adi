@@ -91,11 +91,12 @@ it's for.
 
 ## Putting it online
 
-One server runs the website, the API and the database, under T3adi's own domain.
-[`deploy/README.md`](deploy/README.md) explains the setup, and how to try it on
-your computer.
+Render runs the website, the API and the database, as described in
+[`render.yaml`](render.yaml). [`deploy/render.md`](deploy/render.md) explains the
+setup. [`deploy/README.md`](deploy/README.md) explains how to try it on your
+computer or run it on your own server.
 
-Until that server exists, merging into `main` still publishes the website alone
+Until Render is set up, merging into `main` still publishes the website alone
 to GitHub Pages.
 
 ## Project structure
