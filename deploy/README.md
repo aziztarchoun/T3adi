@@ -1,4 +1,7 @@
-# Running T3adi in production
+# Running T3adi on your own server
+
+T3adi itself runs on Render: see [render.md](render.md). This page is for
+trying the production setup on your computer, or for running it all on a server.
 
 One server runs everything: a web server with automatic HTTPS, the API and the
 database. The reasons are in

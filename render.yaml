@@ -1,0 +1,83 @@
+# Everything T3adi runs in production (ADR 0004). See deploy/render.md.
+# Schema: https://render.com/schema/render.yaml.json
+
+databases:
+  - name: t3adi-db
+    plan: 0.1c-256mb
+    region: frankfurt
+    postgresMajorVersion: "16"
+    databaseName: t3adi
+    user: t3adi
+    diskSizeGB: 1
+    storageAutoscalingEnabled: true
+    # Only the API can connect, over Render's private network.
+    ipAllowList: []
+
+services:
+  - type: web
+    name: t3adi-api
+    runtime: docker
+    plan: 0.5c-512mb
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeployTrigger: checksPass
+    # If a migration fails, the running version stays in place.
+    preDeployCommand: node apps/api/dist/db/migrate.js
+    healthCheckPath: /api/health/ready
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: t3adi-db
+          property: connectionString
+      # The website's address. Replace both references with the real addresses
+      # when T3adi gets its own domain.
+      - key: CORS_ORIGIN
+        fromService:
+          type: web
+          name: t3adi
+          envVarKey: RENDER_EXTERNAL_URL
+      # Render's proxies replace this header, so visitors can't fake it.
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      - key: ROUTING_PROVIDER
+        value: ors
+      - key: MODERATOR_TOKEN
+        generateValue: true
+      # Values for "sync: false" are typed in Render, never in this file.
+      - key: ORS_API_KEY
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+
+  - type: web
+    name: t3adi
+    runtime: static
+    autoDeployTrigger: checksPass
+    buildCommand: npm ci && npm run build --workspace=packages/shared && npm run build --workspace=apps/web
+    staticPublishPath: ./apps/web/dist
+    headers:
+      - path: /*
+        name: Strict-Transport-Security
+        value: max-age=31536000
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: VITE_API_BASE_URL
+        fromService:
+          type: web
+          name: t3adi-api
+          envVarKey: RENDER_EXTERNAL_URL
+      # Both keys end up in the public website. Restrict them to its address.
+      - key: VITE_MAPTILER_KEY
+        sync: false
+      - key: VITE_CARTO_KEY
+        sync: false

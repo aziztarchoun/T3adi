@@ -1,5 +1,7 @@
 # Everything runs on one OVH server
 
+Replaced by [0004](0004-everything-on-render.md) before the server was set up.
+
 The website, API and database run on a single OVH server under T3adi's own domain, replacing GitHub Pages and Railway. It costs about $5 a month, never sleeps when idle, and keeps everything under one name.
 
 ## Considered Options

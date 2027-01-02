@@ -11,7 +11,7 @@ records:
 
 - [Floods and cut roads come first](adr/0001-floods-and-cut-roads-first.md)
 - [The map runs without a moderator](adr/0002-the-map-runs-without-a-moderator.md)
-- [Everything runs on one OVH server](adr/0003-everything-on-one-ovh-server.md)
+- [Everything runs on Render](adr/0004-everything-on-render.md)
 
 ## Launch scope
 
@@ -59,7 +59,7 @@ Built, on the `dev` branch:
 
 Not done yet:
 
-- Buying the server and the domain, and creating the service keys
+- Setting up Render, buying the domain, and creating the service keys
   ([#5](https://github.com/aziztarchoun/T3adi/issues/5))
 - Putting T3adi online
   ([#9](https://github.com/aziztarchoun/T3adi/issues/9))
@@ -157,15 +157,15 @@ and takes at most 15% plus one minute longer.
 
 ## How it is built
 
-| Part     | Choice                                                                      |
-| -------- | --------------------------------------------------------------------------- |
-| Web app  | React, TypeScript, Vite, Tailwind CSS, installable and usable offline       |
-| Map      | MapLibre GL, with MapTiler tiles or OpenFreeMap when there is no key        |
-| API      | Node.js, Express, TypeScript, Zod                                           |
-| Database | PostgreSQL with PostGIS, plain SQL                                          |
-| Routes   | OpenRouteService, or the OSRM demo server during development                |
-| Search   | Photon, or OpenRouteService when Photon doesn't answer                      |
-| Hosting  | One server with Docker Compose and Caddy, see [deploy](../deploy/README.md) |
+| Part     | Choice                                                                |
+| -------- | --------------------------------------------------------------------- |
+| Web app  | React, TypeScript, Vite, Tailwind CSS, installable and usable offline |
+| Map      | MapLibre GL, with MapTiler tiles or OpenFreeMap when there is no key  |
+| API      | Node.js, Express, TypeScript, Zod                                     |
+| Database | PostgreSQL with PostGIS, plain SQL                                    |
+| Routes   | OpenRouteService, or the OSRM demo server during development          |
+| Search   | Photon, or OpenRouteService when Photon doesn't answer                |
+| Hosting  | Render, see [deploy](../deploy/render.md)                             |
 
 - `packages/shared` holds the types and validation used by both the API and the
   web app.
@@ -275,5 +275,5 @@ released: add another.
 - Device identities are free to create. A determined person can hide true
   Reports or avoid a block. The second decision record explains why this is
   accepted for now.
-- One server means that when it is down, everything is down.
+- There is one copy of the API. When it is down, nobody can send Reports.
 - A Report is a point, not a stretch of road.
